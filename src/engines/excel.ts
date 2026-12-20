@@ -1,6 +1,7 @@
 // Real .xlsx in and out with ExcelJS: styled headers, number formats, live Excel formulas,
 // a totals row and photos embedded in their cells.
-import type { Attachment, CellValue, Column, ExportProfile, Sheet, Workbook } from '@/types'
+import type { Attachment, BorderSide, CellStyle, CellValue, Column, CondRule, ExportProfile, NamedRange, PageSetup, PaperSize, Sheet, Workbook } from '@/types'
+import { mergeBounds, styleKey } from './sheetformat'
 import { computeSheet, isFormula, literal, toExcelFormula, unsupportedFunctions, type FValue } from './formula'
 import { attachmentIds, newColumn, newRow, newSheet } from '@/database/repo'
 import { colLetter } from '@/utils/id'
@@ -39,6 +40,117 @@ async function imageForExcel(att: Attachment, maxPx: number): Promise<{ buffer: 
   }
 }
 
+// ---------- formatting helpers (SheetEase ⇄ Excel) ----------
+
+const argb = (hex?: string) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? 'FF' + hex.slice(1).toUpperCase() : undefined)
+const hexOf = (c?: { argb?: string; theme?: number }) => (c?.argb && /^[0-9A-F]{8}$/i.test(c.argb) ? '#' + c.argb.slice(2).toUpperCase() : undefined)
+const PAPER_CODE: Record<PaperSize, number> = { Letter: 1, Legal: 5, A3: 8, A4: 9, A5: 11 }
+const CODE_PAPER: Record<number, PaperSize> = { 1: 'Letter', 5: 'Legal', 8: 'A3', 9: 'A4', 11: 'A5' }
+
+function excelBorder(b?: BorderSide) {
+  if (!b) return undefined
+  return { style: b.style === 'dashed' ? 'dashed' : b.style === 'dotted' ? 'dotted' : b.style === 'double' ? 'double' : b.style, color: { argb: argb(b.color) ?? 'FF28090C' } }
+}
+
+/** Apply a SheetEase cell style to an ExcelJS cell. */
+function applyCellStyle(cell: import('exceljs').Cell, st: CellStyle) {
+  const font: Record<string, unknown> = { ...(cell.font ?? {}) }
+  if (st.font) font.name = st.font
+  if (st.size) font.size = st.size
+  if (st.bold !== undefined) font.bold = st.bold
+  if (st.italic) font.italic = true
+  if (st.underline) font.underline = true
+  if (st.strike) font.strike = true
+  if (st.color) font.color = { argb: argb(st.color) }
+  cell.font = font as never
+  if (st.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(st.fill)! } }
+  if (st.h || st.v || st.wrap || st.rotate || st.indent) {
+    cell.alignment = { ...(cell.alignment ?? {}), horizontal: st.h ?? cell.alignment?.horizontal, vertical: st.v ?? cell.alignment?.vertical ?? 'middle', wrapText: st.wrap ?? cell.alignment?.wrapText, textRotation: st.rotate ?? undefined, indent: st.indent ?? undefined } as never
+  }
+  if (st.numFmt) cell.numFmt = st.numFmt
+  if (st.border) cell.border = { top: excelBorder(st.border.top), bottom: excelBorder(st.border.bottom), left: excelBorder(st.border.left), right: excelBorder(st.border.right) } as never
+  if (st.locked === false) cell.protection = { locked: false }
+}
+
+/** Read an ExcelJS cell's formatting as a SheetEase style (only what differs from the default). */
+function readCellStyle(cell: import('exceljs').Cell): CellStyle | null {
+  const st: CellStyle = {}
+  const f = cell.font
+  if (f) {
+    if (f.name && !/^(calibri|aptos|aptos narrow|arial)$/i.test(f.name)) st.font = f.name
+    if (f.size && f.size !== 11 && f.size !== 10) st.size = f.size
+    if (f.bold) st.bold = true
+    if (f.italic) st.italic = true
+    if (f.underline) st.underline = true
+    if (f.strike) st.strike = true
+    const c = hexOf(f.color as { argb?: string })
+    if (c && c !== '#000000') st.color = c
+  }
+  const fill = cell.fill as { type?: string; pattern?: string; fgColor?: { argb?: string } } | undefined
+  if (fill?.type === 'pattern' && fill.pattern === 'solid') { const c = hexOf(fill.fgColor); if (c && c !== '#FFFFFF') st.fill = c }
+  const a = cell.alignment
+  if (a) {
+    if (a.horizontal && ['left', 'center', 'right', 'justify'].includes(a.horizontal)) st.h = a.horizontal as CellStyle['h']
+    if (a.vertical && ['top', 'middle', 'bottom'].includes(a.vertical)) st.v = a.vertical as CellStyle['v']
+    if (a.wrapText) st.wrap = true
+    if (typeof a.textRotation === 'number' && a.textRotation) st.rotate = Math.max(-90, Math.min(90, a.textRotation > 90 ? 90 - a.textRotation : a.textRotation))
+    if (a.indent) st.indent = a.indent
+  }
+  if (cell.numFmt && cell.numFmt !== 'General') st.numFmt = cell.numFmt
+  const b = cell.border as Record<string, { style?: string; color?: { argb?: string } } | undefined> | undefined
+  if (b) {
+    const side = (x?: { style?: string; color?: { argb?: string } }): BorderSide | undefined => (x?.style ? { style: (['thin', 'medium', 'thick', 'dashed', 'dotted', 'double'].includes(x.style) ? x.style : 'thin') as BorderSide['style'], color: hexOf(x.color) ?? '#28090C' } : undefined)
+    const border = { top: side(b.top), bottom: side(b.bottom), left: side(b.left), right: side(b.right) }
+    if (border.top || border.bottom || border.left || border.right) st.border = Object.fromEntries(Object.entries(border).filter(([, v]) => v)) as CellStyle['border']
+  }
+  if (cell.protection?.locked === false) st.locked = false
+  return Object.keys(st).length ? st : null
+}
+
+/** Excel's rules for sheet names: 31 characters, none of \ / ? * [ ] :, and unique. */
+export function excelSheetNames(names: string[]): string[] {
+  const used = new Set<string>()
+  return names.map((n) => {
+    const base = (n.replace(/[\\/?*[\]:]/g, ' ').trim() || 'Sheet').slice(0, 31)
+    let name = base, k = 2
+    while (used.has(name.toLowerCase())) name = `${base.slice(0, 27)} (${k++})`
+    used.add(name.toLowerCase())
+    return name
+  })
+}
+const quoteSheet = (n: string) => (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(n) ? n : `'${n.replace(/'/g, "''")}'`)
+/** Point other-sheet references at the names used in the file. */
+function renameSheetRefs(formula: string, map: Map<string, string>) {
+  if (![...map].some(([a, b]) => a !== b)) return formula
+  return formula.replace(/'((?:[^']|'')+)'!|([A-Za-z_][A-Za-z0-9_.]*)!/g, (m, q: string | undefined, plain: string | undefined) => {
+    const name = (q ?? plain ?? '').replace(/''/g, "'")
+    const to = map.get(name.toLowerCase())
+    return to ? `${quoteSheet(to)}!` : m
+  })
+}
+
+function condToExcel(rule: CondRule, ref: string, first: string): Record<string, unknown> | null {
+  const style = { font: { color: rule.style.color ? { argb: argb(rule.style.color) } : undefined, bold: rule.style.bold || undefined, italic: rule.style.italic || undefined }, fill: rule.style.fill ? { type: 'pattern', pattern: 'solid', bgColor: { argb: argb(rule.style.fill) } } : undefined }
+  const n = (v?: string) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ? v : `"${String(v ?? '').replace(/"/g, '""')}"`)
+  const abs = ref.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')
+  switch (rule.type) {
+    case 'greater': return { type: 'cellIs', operator: 'greaterThan', formulae: [n(rule.value)], style }
+    case 'less': return { type: 'cellIs', operator: 'lessThan', formulae: [n(rule.value)], style }
+    case 'between': return { type: 'cellIs', operator: 'between', formulae: [n(rule.value), n(rule.value2)], style }
+    case 'equal': return { type: 'cellIs', operator: 'equal', formulae: [n(rule.value)], style }
+    case 'contains': return { type: 'containsText', operator: 'containsText', text: rule.value ?? '', style }
+    case 'duplicate': return { type: 'expression', formulae: [`AND(${first}<>"",COUNTIF(${abs},${first})>1)`], style }
+    case 'unique': return { type: 'expression', formulae: [`AND(${first}<>"",COUNTIF(${abs},${first})=1)`], style }
+    case 'top': return { type: 'top10', rank: Number(rule.value) || 10, style }
+    case 'bottom': return { type: 'top10', rank: Number(rule.value) || 10, bottom: true, style }
+    case 'blank': return { type: 'expression', formulae: [`LEN(TRIM(${first}))=0`], style }
+    case 'notblank': return { type: 'expression', formulae: [`LEN(TRIM(${first}))>0`], style }
+    case 'dataBar': return { type: 'dataBar', cfvo: [{ type: 'min' }, { type: 'max' }], color: { argb: 'FFA83B43' } }
+    case 'colorScale': return { type: 'colorScale', cfvo: [{ type: 'min' }, { type: 'max' }], color: [{ argb: 'FFF8D7D3' }, { argb: 'FFD7EBD0' }] }
+  }
+  return null
+}
+
 export interface XlsxOptions {
   profile?: ExportProfile
   loadPhoto: LoadPhoto
@@ -58,13 +170,17 @@ export async function workbookToXlsx(wb: Workbook, opts: XlsxOptions): Promise<B
   const totalRows = wb.sheets.reduce((n, s) => n + s.rows.length, 0)
   let done = 0
 
-  for (const sheet of wb.sheets) {
+  const fileNames = excelSheetNames(wb.sheets.map((s) => s.name))
+  const nameMap = new Map(wb.sheets.map((s, i) => [s.name.toLowerCase(), fileNames[i]]))
+  const chartJobs: { sheet: Sheet; name: string }[] = []
+  for (const [si, sheet] of wb.sheets.entries()) {
     const cols = sheet.columns.filter((c) => !hidden.has(c.id))
-    const ws = book.addWorksheet(sheet.name.slice(0, 31).replace(/[\\/?*[\]:]/g, ' ') || 'Sheet', {
-      views: [{ state: 'frozen', ySplit: 1, xSplit: Math.min(sheet.frozenColumns ?? 0, cols.length) }],
-      properties: { defaultRowHeight: 20 },
+    const ws = book.addWorksheet(fileNames[si], {
+      views: [{ state: 'frozen', ySplit: 1 + (sheet.frozenRows ?? 0), xSplit: Math.min(sheet.frozenColumns ?? 0, cols.length), showGridLines: sheet.showGridlines !== false, zoomScale: sheet.zoom ?? 100 }],
+      properties: { defaultRowHeight: 20, tabColor: sheet.tabColor ? { argb: argb(sheet.tabColor) } : undefined } as never,
     })
-    const computed = computeSheet(sheet)
+    const computed = computeSheet(sheet, wb)
+    if (sheet.charts?.length) chartJobs.push({ sheet, name: fileNames[si] })
     const colIndexInSheet = new Map(sheet.columns.map((c, i) => [c.id, i]))
     // Formulas refer to columns by their position in the exported sheet.
     ws.columns = cols.map((c) => ({ header: c.name, key: c.id, width: c.type === 'photo' ? 18 : Math.min(48, Math.max(10, (c.width ?? 140) / 7)) }))
@@ -77,6 +193,12 @@ export async function workbookToXlsx(wb: Workbook, opts: XlsxOptions): Promise<B
       cell.border = { bottom: { style: 'thin', color: { argb: 'FF450609' } } }
     })
     const hasHiddenFormulaDeps = hidden.size > 0
+    cols.forEach((c, ci) => {
+      const hs = sheet.styles?.[`h|${c.id}`]
+      if (hs) applyCellStyle(header.getCell(ci + 1), hs)
+      if (c.hidden) ws.getColumn(ci + 1).hidden = true
+    })
+    if (sheet.headerHeight) header.height = sheet.headerHeight * 0.75
 
     for (let ri = 0; ri < sheet.rows.length; ri++) {
       if (opts.signal?.aborted) throw new DOMException('Export cancelled', 'AbortError')
@@ -112,7 +234,7 @@ export async function workbookToXlsx(wb: Workbook, opts: XlsxOptions): Promise<B
         }
         // Keep real formulas in Excel when every referenced column is present.
         if (isFormula(raw) && !hasHiddenFormulaDeps && unsupportedFunctions(raw as string).length === 0) {
-          const f = toExcelFormula(raw as string, sheet.columns, excelRow)
+          const f = renameSheetRefs(toExcelFormula(raw as string, sheet.columns, excelRow), nameMap)
           const result = value === null || Array.isArray(value) ? undefined : (value as string | number | boolean)
           cell.value = { formula: f, result } as never
         } else {
@@ -123,9 +245,21 @@ export async function workbookToXlsx(wb: Workbook, opts: XlsxOptions): Promise<B
         if (c.type === 'formula' && typeof value === 'number') cell.numFmt = sheet.columns.some((x) => x.type === 'currency' && (c.formula ?? '').includes(`[${x.name}]`)) ? '"₹"#,##0.00' : '#,##0.##'
         if (c.type === 'date' && cell.value instanceof Date) cell.numFmt = 'dd-mmm-yyyy'
         cell.alignment = { vertical: 'middle', wrapText: c.type === 'longtext' }
+        const st = sheet.styles?.[styleKey(row.id, c.id)]
+        if (st) applyCellStyle(cell, st)
+        const note = sheet.notes?.[styleKey(row.id, c.id)]
+        if (note) cell.note = note.text
+        const link = sheet.links?.[styleKey(row.id, c.id)]
+        if (link && /^(https?:|mailto:)/i.test(link)) cell.value = { text: String(cell.value ?? link), hyperlink: link } as never
       }
-      xr.height = photoRow ? 72 : 20
-      if (ri % 2 === 1) xr.eachCell({ includeEmpty: true }, (cell) => (cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: IVORY } }))
+      const customH = sheet.rowHeights?.[row.id]
+      xr.height = customH ? customH * 0.75 : photoRow ? 72 : 20
+      if (sheet.hiddenRows?.includes(row.id)) xr.hidden = true
+      const grp = sheet.groups?.find((g) => g.rowIds.includes(row.id))
+      if (grp) { xr.outlineLevel = 1; if (grp.collapsed) xr.hidden = true }
+      if (sheet.page?.pageBreaks?.includes(row.id) && ri > 0) ws.getRow(excelRow - 1).addPageBreak()
+      // Banded rows only for sheets without their own formatting.
+      if (ri % 2 === 1 && !sheet.styles) xr.eachCell({ includeEmpty: true }, (cell) => (cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: IVORY } }))
       done++
       if (done % 20 === 0) opts.onProgress?.(done, totalRows)
     }
@@ -156,6 +290,80 @@ export async function workbookToXlsx(wb: Workbook, opts: XlsxOptions): Promise<B
         }
       }
     })
+    // Merged cells (only when every merged column is in the file).
+    const posInFile = new Map(cols.map((c, i) => [c.id, i + 1]))
+    for (const m of sheet.merges ?? []) {
+      const b = mergeBounds(sheet, m)
+      if (!b) continue
+      const c1 = posInFile.get(sheet.columns[b.c1].id), c2 = posInFile.get(sheet.columns[b.c2].id)
+      if (!c1 || !c2 || c2 - c1 !== b.c2 - b.c1) continue
+      try { ws.mergeCells(b.r1 + 2, c1, b.r2 + 2, c2) } catch { /* overlapping merges are skipped */ }
+    }
+    // Conditional formatting rules, recalculated by Excel.
+    for (const rule of sheet.conditional ?? []) {
+      for (const id of rule.colIds) {
+        const ci = posInFile.get(id)
+        if (!ci || !sheet.rows.length) continue
+        const L = colLetter(ci - 1)
+        const ref = `${L}2:${L}${sheet.rows.length + 1}`
+        const r = condToExcel(rule, ref, `${L}2`)
+        if (r) ws.addConditionalFormatting({ ref, rules: [{ priority: 1, ...r } as never] })
+      }
+    }
+    // Number limits become Excel data validation too.
+    cols.forEach((c, ci) => {
+      if ((c.type === 'number' || c.type === 'currency') && (c.min !== undefined || c.max !== undefined) && sheet.rows.length) {
+        const L = colLetter(ci)
+        for (let r = 2; r <= sheet.rows.length + 1; r++) ws.getCell(`${L}${r}`).dataValidation = { type: 'decimal', allowBlank: !c.required, operator: c.min !== undefined && c.max !== undefined ? 'between' : c.min !== undefined ? 'greaterThanOrEqual' : 'lessThanOrEqual', formulae: c.min !== undefined && c.max !== undefined ? [c.min, c.max] : [c.min ?? c.max!], showErrorMessage: true, errorTitle: c.name, error: `Enter a number${c.min !== undefined ? ` from ${c.min}` : ''}${c.max !== undefined ? ` up to ${c.max}` : ''}.` } as never
+      }
+    })
+    // Page setup, headers and footers, print titles and print area.
+    if (sheet.page) {
+      const pg: PageSetup = sheet.page
+      ws.pageSetup = {
+        ...ws.pageSetup,
+        paperSize: PAPER_CODE[pg.paper] as never,
+        orientation: pg.orientation,
+        margins: { ...pg.margins },
+        horizontalCentered: !!pg.centerH,
+        verticalCentered: !!pg.centerV,
+        fitToPage: pg.fit !== 'none',
+        fitToWidth: pg.fit !== 'none' ? 1 : undefined,
+        fitToHeight: pg.fit === 'page' ? 1 : 0,
+        scale: pg.fit === 'none' ? pg.scale : 100,
+        showGridLines: pg.gridlines !== false,
+        printTitlesRow: pg.printTitles === false ? undefined : '1:1',
+      } as never
+      if (pg.printArea) {
+        const b = mergeBounds(sheet, pg.printArea)
+        const c1 = b && posInFile.get(sheet.columns[b.c1].id), c2 = b && posInFile.get(sheet.columns[b.c2].id)
+        if (b && c1 && c2) ws.pageSetup.printArea = `${colLetter(c1 - 1)}1:${colLetter(c2 - 1)}${b.r2 + 2}`
+      }
+      const { excelHF } = await import('@/features/excel/PageLayout')
+      const head = excelHF(pg.header), foot = excelHF(pg.footer)
+      ws.headerFooter = { ...(head ? { oddHeader: head } : {}), ...(foot ? { oddFooter: foot } : {}) } as never
+    }
+    if (sheet.protection?.on) await ws.protect('', { selectLockedCells: true, selectUnlockedCells: true, formatCells: !!sheet.protection.allowFormat, formatColumns: !!sheet.protection.allowFormat, formatRows: !!sheet.protection.allowFormat, sort: false, autoFilter: true })
+  }
+  // Named ranges.
+  for (const n of wb.names ?? []) {
+    try { book.definedNames.add(renameSheetRefs(n.ref, nameMap).replace(/^=/, ''), n.name) } catch { /* invalid ranges are skipped */ }
+  }
+  // Charts travel as pictures on their own sheet (ExcelJS cannot write native charts).
+  if (chartJobs.length && typeof document !== 'undefined') {
+    const { chartToPng } = await import('./chartimage')
+    const cs = book.addWorksheet(excelSheetNames([...fileNames, 'Charts']).pop()!)
+    cs.getCell('A1').value = 'Charts (pictures made by SheetEase; edit the data on the other sheets)'
+    cs.getCell('A1').font = { bold: true, color: { argb: BRAND } }
+    let row = 2
+    for (const job of chartJobs) for (const spec of job.sheet.charts ?? []) {
+      const png = await chartToPng(job.sheet, spec, wb)
+      if (!png) continue
+      const id = book.addImage({ buffer: await png.arrayBuffer(), extension: 'png' })
+      cs.getCell(`A${row}`).value = `${spec.title} — from “${job.name}”`
+      cs.addImage(id, { tl: { col: 0, row }, ext: { width: 720, height: 420 } })
+      row += 24
+    }
   }
   opts.onProgress?.(totalRows, totalRows)
   const buffer = await book.xlsx.writeBuffer()
@@ -182,6 +390,7 @@ export interface ImportResult {
   sheets: Sheet[]
   warnings: string[]
   images: { sheetIndex: number; rowIndex: number; colIndex: number; blob: Blob }[]
+  names: NamedRange[]
 }
 
 const looksLikeDate = (v: unknown) => v instanceof Date
@@ -251,10 +460,11 @@ export async function xlsxToSheets(file: Blob): Promise<ImportResult> {
     }
     const columns = names.map((n) => newColumn(n.slice(0, 80)))
     const merged = (ws.model as { merges?: string[] }).merges ?? []
-    if (merged.length) warnings.push(`“${ws.name}”: ${merged.length} merged cell range(s) were unmerged; values stay in the first cell.`)
+    const sheetNames = new Set(book.worksheets.map((w) => w.name.toLowerCase()))
     let unsupported = 0
     let mappedFormulaColumns = 0
     const rawRows: CellValue[][] = []
+    const srcRows: number[] = []
     for (let r = headerRow + 1; r <= lastRow; r++) {
       const row = ws.getRow(r)
       const vals: CellValue[] = []
@@ -267,7 +477,7 @@ export async function xlsxToSheets(file: Blob): Promise<ImportResult> {
           const f = (val as { formula?: string }).formula?.replace(/_xlfn\./gi, '')
           const result = cellToValue((val as { result?: unknown }).result ?? null)
           // Keep simple formulas that SheetEase can calculate and that only point at rows in this sheet.
-          if (f && !/!|\[|\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?\d+:/.test(f) && unsupportedFunctions(f).length === 0) {
+          if (f && !/\[|\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?\d+:/.test(f) && refsKnownSheets(f, sheetNames, headerRow) && unsupportedFunctions(f).length === 0) {
             v = '=' + shiftFormulaRows(f, headerRow - 1)
             mappedFormulaColumns++
           } else {
@@ -278,7 +488,7 @@ export async function xlsxToSheets(file: Blob): Promise<ImportResult> {
         if (v !== null && v !== '') any = true
         vals.push(v)
       }
-      if (any) rawRows.push(vals)
+      if (any) { rawRows.push(vals); srcRows.push(r) }
     }
     if (unsupported) warnings.push(`“${ws.name}”: ${unsupported} formula cell(s) use features SheetEase can’t calculate yet (other sheets, external links or unsupported functions). Their last saved values were kept.`)
     columns.forEach((col, ci) => {
@@ -325,13 +535,131 @@ export async function xlsxToSheets(file: Blob): Promise<ImportResult> {
       warnings.push(`“${ws.name}”: embedded pictures could not be read.`)
     }
     if (mappedFormulaColumns && headerRow > 1) warnings.push(`“${ws.name}”: formulas were adjusted for the removed title rows.`)
-    sheets.push({ ...newSheet(ws.name.slice(0, 60), columns, rows), showTotals: false, frozenColumns })
+    const sheet: Sheet = { ...newSheet(ws.name.slice(0, 60), columns, rows), showTotals: false, frozenColumns }
+    readLayout(ws, sheet, headerRow, lastCol, srcRows, merged, warnings)
+    sheets.push(sheet)
     sheetIndex++
   }
   if (!sheets.length) throw new Error('No worksheets were found in this file.')
-  if ((book as unknown as { definedNames?: { model?: unknown[] } }).definedNames?.model?.length) warnings.push('Named ranges are not supported and were ignored.')
-  warnings.push('Charts, pivot tables, macros, conditional formatting and comments are not imported. Your original file is kept unchanged.')
-  return { sheets, warnings, images }
+  const names: NamedRange[] = []
+  const dn = (book as unknown as { definedNames?: { model?: { name: string; ranges?: string[] }[] } }).definedNames?.model ?? []
+  for (const d of dn) {
+    if (!d.ranges?.length || d.name.startsWith('_xlnm') || !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(d.name)) continue
+    names.push({ name: d.name, ref: d.ranges[0].replace(/\$/g, '') })
+  }
+  if (dn.length > names.length) warnings.push(`${dn.length - names.length} named range(s) with several areas or special meaning were skipped.`)
+  warnings.push('Charts, pivot tables, macros, slicers and conditional formatting rules are not imported (cell formatting, merges, notes, links, page setup and named ranges are). Your original file is kept unchanged.')
+  return { sheets, warnings, images, names }
+}
+
+/** Other-sheet references are kept only when every named sheet exists in the file and the header is row 1. */
+function refsKnownSheets(f: string, sheetNames: Set<string>, headerRow: number) {
+  const refs = [...f.matchAll(/'((?:[^']|'')+)'!|([A-Za-z_][A-Za-z0-9_.]*)!/g)].map((m) => (m[1] ?? m[2]).replace(/''/g, "'").toLowerCase())
+  if (!refs.length) return true
+  return headerRow === 1 && refs.every((n) => sheetNames.has(n))
+}
+
+/** Bring formatting, merges, sizes, hidden rows/columns, notes, links and page setup across. */
+function readLayout(ws: import('exceljs').Worksheet, sheet: Sheet, headerRow: number, lastCol: number, srcRows: number[], merged: string[], warnings: string[]) {
+  const rowAt = new Map<number, string>()
+  srcRows.forEach((r, i) => rowAt.set(r, sheet.rows[i].id))
+  const colAt = (c: number) => sheet.columns[c - 1]?.id
+  const styles: Record<string, CellStyle> = {}
+  const notes: NonNullable<Sheet['notes']> = {}
+  const links: Record<string, string> = {}
+  const rowHeights: Record<string, number> = {}
+  const hiddenRows: string[] = []
+  // Header cells.
+  const hdr = ws.getRow(headerRow)
+  for (let c = 1; c <= lastCol; c++) {
+    const st = readCellStyle(hdr.getCell(c))
+    // Our own exports style every header cell in brand colours; only keep differences that the user made.
+    if (st && !(st.fill === '#790B13' && st.bold && st.color === '#FFFFFF' && Object.keys(st).every((k) => ['fill', 'bold', 'color', 'h', 'v', 'border', 'wrap'].includes(k)))) styles[`h|${colAt(c)}`] = st
+    const xc = ws.getColumn(c)
+    if (xc.hidden && sheet.columns[c - 1]) sheet.columns[c - 1].hidden = true
+  }
+  if (hdr.height && Math.abs(hdr.height * 4 / 3 - 36) > 4) sheet.headerHeight = Math.round(Math.min(200, hdr.height * 4 / 3))
+  for (const [r, rowId] of rowAt) {
+    const xr = ws.getRow(r)
+    if (xr.height) rowHeights[rowId] = Math.round(Math.min(400, Math.max(16, xr.height * 4 / 3)))
+    if (xr.hidden) hiddenRows.push(rowId)
+    for (let c = 1; c <= lastCol; c++) {
+      const cell = xr.getCell(c)
+      const key = `${rowId}|${colAt(c)}`
+      const st = readCellStyle(cell)
+      if (st) {
+        // Drop the zebra banding our own exports add; it is drawn by the app anyway.
+        if (st.fill === '#FFFAF3' && Object.keys(st).length <= 2 && (!st.numFmt || st.numFmt === cell.numFmt)) delete st.fill
+        if (st.numFmt && sheet.columns[c - 1] && st.numFmt === numFmt(sheet.columns[c - 1])) delete st.numFmt
+        if (Object.keys(st).length) styles[key] = st
+      }
+      const note = cell.note as unknown
+      const text = typeof note === 'string' ? note : (note as { texts?: { text: string }[] } | undefined)?.texts?.map((t) => t.text).join('')
+      if (text) notes[key] = { text: text.slice(0, 2000), at: Date.now() }
+      const v = cell.value as { hyperlink?: string } | null
+      const href = v && typeof v === 'object' && 'hyperlink' in v ? v.hyperlink : undefined
+      if (href && /^(https?:|mailto:)/i.test(href)) links[key] = href
+    }
+  }
+  if (Object.keys(styles).length) sheet.styles = styles
+  if (Object.keys(notes).length) sheet.notes = notes
+  if (Object.keys(links).length) sheet.links = links
+  if (Object.keys(rowHeights).length) sheet.rowHeights = rowHeights
+  if (hiddenRows.length) sheet.hiddenRows = hiddenRows
+  // Merged cells inside the data area are kept; ones touching title rows are dropped.
+  const merges: NonNullable<Sheet['merges']> = []
+  let dropped = 0
+  for (const m of merged) {
+    const mm = /^\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/.exec(m)
+    if (!mm) { dropped++; continue }
+    const c1 = colAt(colIndex(mm[1])), c2 = colAt(colIndex(mm[3]))
+    const r1 = rowAt.get(Number(mm[2])), r2 = rowAt.get(Number(mm[4]))
+    if (c1 && c2 && r1 && r2) merges.push({ r1, c1, r2, c2 }); else dropped++
+  }
+  if (merges.length) sheet.merges = merges
+  if (dropped) warnings.push(`“${ws.name}”: ${dropped} merged range(s) in the title or heading rows were unmerged; values stay in the first cell.`)
+  // Views.
+  const view = ws.views?.[0] as { state?: string; ySplit?: number; showGridLines?: boolean; zoomScale?: number } | undefined
+  if (view?.showGridLines === false) sheet.showGridlines = false
+  if (view?.zoomScale && view.zoomScale !== 100) sheet.zoom = Math.max(50, Math.min(200, view.zoomScale))
+  if (view?.state === 'frozen' && view.ySplit && view.ySplit > headerRow) sheet.frozenRows = Math.min(view.ySplit - headerRow, sheet.rows.length)
+  const tab = hexOf((ws.properties as { tabColor?: { argb?: string } }).tabColor)
+  if (tab) sheet.tabColor = tab
+  // Page setup.
+  const ps = ws.pageSetup as Partial<import('exceljs').PageSetup> & { margins?: Record<string, number> }
+  const hf = ws.headerFooter as { oddHeader?: string; oddFooter?: string } | undefined
+  const hasPage = ps && (ps.orientation === 'landscape' || (ps.paperSize && ps.paperSize !== 9) || ps.fitToPage || (ps.scale && ps.scale !== 100) || ps.horizontalCentered || hf?.oddHeader || hf?.oddFooter || ps.printTitlesRow)
+  if (hasPage) {
+    const mg = ps.margins
+    const page: PageSetup = {
+      paper: CODE_PAPER[Number(ps.paperSize)] ?? 'A4',
+      orientation: ps.orientation === 'landscape' ? 'landscape' : 'portrait',
+      margins: { top: mg?.top ?? 0.75, bottom: mg?.bottom ?? 0.75, left: mg?.left ?? 0.7, right: mg?.right ?? 0.7, header: mg?.header ?? 0.3, footer: mg?.footer ?? 0.3 },
+      centerH: !!ps.horizontalCentered || undefined,
+      centerV: !!ps.verticalCentered || undefined,
+      fit: ps.fitToPage ? (ps.fitToHeight === 0 ? 'width' : 'page') : 'none',
+      scale: ps.scale ?? 100,
+      printTitles: !!ps.printTitlesRow || undefined,
+      gridlines: !!ps.showGridLines || undefined,
+      header: hfFromExcel(hf?.oddHeader),
+      footer: hfFromExcel(hf?.oddFooter),
+    }
+    sheet.page = page
+  }
+}
+
+const colIndex = (letters: string) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
+
+/** Excel header/footer codes (&L &C &R, &P, &N, &D, &T, &F, &A) to SheetEase's &[Page] style tokens. */
+function hfFromExcel(s?: string) {
+  if (!s) return undefined
+  const out: { left?: string; center?: string; right?: string } = {}
+  let cur: 'left' | 'center' | 'right' = 'center'
+  for (const part of s.split(/(&[LCR])/)) {
+    if (part === '&L') cur = 'left'; else if (part === '&C') cur = 'center'; else if (part === '&R') cur = 'right'
+    else if (part) out[cur] = (out[cur] ?? '') + part.replace(/&&/g, '\u0000').replace(/&P/g, '&[Page]').replace(/&N/g, '&[Pages]').replace(/&D/g, '&[Date]').replace(/&T/g, '&[Time]').replace(/&F/g, '&[File]').replace(/&A/g, '&[Sheet]').replace(/&"[^"]*"|&\d+|&[BIUSXYEOH]/g, '').replace(/\u0000/g, '&')
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 /** Formulas imported from a sheet whose header is lower than row 1 refer to the original rows; move them. */
