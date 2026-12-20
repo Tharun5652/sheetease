@@ -1,0 +1,182 @@
+// High-level actions shared by the UI, the command centre and automation recipes.
+import { db } from '@/database/db'
+import { addAttachment, attachmentValue, createWorkbook, logActivity, snapshot } from '@/database/repo'
+import { workbookToXlsx, xlsxToSheets } from '@/engines/excel'
+import { csvToSheet, sheetToCsv } from '@/engines/csv'
+import { workbookToPdf } from '@/engines/pdf'
+import { createBackup } from '@/engines/backup'
+import { applyFixes, diagnose } from '@/engines/doctor'
+import { computeSheet } from '@/engines/formula'
+import type { ExportProfile, Recipe, RecipeStep, Sheet, Workbook } from '@/types'
+import { deliver } from './files'
+import { uid } from '@/utils/id'
+import { useUI } from '@/store/ui'
+
+const loadPhoto = (id: string) => db.attachments.get(id)
+const stamp = () => new Date().toISOString().slice(0, 10)
+
+export async function exportXlsx(wb: Workbook, opts: { profile?: ExportProfile; how?: 'download' | 'share'; onProgress?: (d: number, t: number) => void; signal?: AbortSignal; record?: boolean } = {}) {
+  const blob = await workbookToXlsx(wb, { profile: opts.profile, loadPhoto, onProgress: opts.onProgress, signal: opts.signal })
+  await deliver(blob, `${wb.name} ${stamp()}.xlsx`, opts.how)
+  if (opts.record !== false) await logActivity('Exported Excel', wb.name + (opts.profile ? ` · ${opts.profile.name}` : ''), wb.id, { type: 'export-xlsx', profileId: opts.profile?.id })
+  return blob
+}
+
+export async function exportPdf(wb: Workbook, opts: { profile?: ExportProfile; how?: 'download' | 'share'; record?: boolean } = {}) {
+  const blob = await workbookToPdf(wb, { profile: opts.profile, loadPhoto })
+  await deliver(blob, `${wb.name} ${stamp()}.pdf`, opts.how)
+  if (opts.record !== false) await logActivity('Exported PDF', wb.name, wb.id, { type: 'export-pdf', profileId: opts.profile?.id })
+  return blob
+}
+
+export async function exportCsv(wb: Workbook, sheet: Sheet, record = true) {
+  const blob = new Blob([sheetToCsv(sheet)], { type: 'text/csv;charset=utf-8' })
+  await deliver(blob, `${wb.name} - ${sheet.name} ${stamp()}.csv`)
+  if (record) await logActivity('Exported CSV', `${wb.name} · ${sheet.name}`, wb.id, { type: 'export-csv' })
+}
+
+export async function backupNow(pass?: string) {
+  const { blob, summary } = await createBackup(pass)
+  await deliver(blob, `SheetEase backup ${stamp()}${pass ? ' (encrypted)' : ''}.sheetease`)
+  useUI.getState().set({ lastBackupAt: Date.now() })
+  await logActivity('Created backup', `${summary.workbooks} workbooks · ${summary.photos} photos${pass ? ' · encrypted' : ''}`, undefined, { type: 'backup' })
+  return summary
+}
+
+/** Import a spreadsheet as a new workbook. The original file is kept untouched alongside it. */
+export async function importSpreadsheet(file: File) {
+  const lower = file.name.toLowerCase()
+  if (lower.endsWith('.xls')) throw new Error('Old .xls files are not supported. Open the file in Excel or LibreOffice and save it as .xlsx first.')
+  let sheets: Sheet[]
+  let warnings: string[]
+  let images: Awaited<ReturnType<typeof xlsxToSheets>>['images'] = []
+  if (lower.endsWith('.csv') || file.type === 'text/csv') {
+    if (file.size > 30 * 1024 * 1024) throw new Error('This CSV file is larger than 30 MB.')
+    const r = csvToSheet(await file.text(), file.name.replace(/\.csv$/i, ''))
+    sheets = [r.sheet]
+    warnings = r.warnings
+  } else {
+    const r = await xlsxToSheets(file)
+    sheets = r.sheets
+    warnings = r.warnings
+    images = r.images
+  }
+  const wb = await createWorkbook(file.name.replace(/\.(xlsx|xlsm|csv)$/i, ''), sheets, { importWarnings: warnings, emoji: '📥' })
+  const original = await addAttachment({ workbookId: wb.id, name: file.name, type: file.type || 'application/octet-stream', size: file.size, blob: file, kind: 'original-file' })
+  for (const im of images) {
+    const sheet = wb.sheets[im.sheetIndex]
+    const row = sheet.rows[im.rowIndex]
+    const col = sheet.columns[im.colIndex]
+    if (!row || !col) continue
+    const att = await addAttachment({ workbookId: wb.id, rowId: row.id, name: `${col.name}.${im.blob.type.split('/')[1] ?? 'jpg'}`, type: im.blob.type, size: im.blob.size, blob: im.blob, kind: 'photo' })
+    const prev = typeof row.cells[col.id] === 'string' && String(row.cells[col.id]).startsWith('att:') ? String(row.cells[col.id]) + '|' : ''
+    row.cells[col.id] = prev + attachmentValue([att.id])
+  }
+  const final = { ...wb, sourceFileId: original.id }
+  await db.workbooks.put(final)
+  await logActivity('Imported', `${file.name} · ${sheets.reduce((n, s) => n + s.rows.length, 0)} rows`, wb.id)
+  return { wb: final, warnings }
+}
+
+// ---------- Teach Once recipes ----------
+
+export const STEP_LABEL: Record<RecipeStep['type'], string> = {
+  snapshot: 'Save a version',
+  doctor: 'Run Excel Doctor and apply safe fixes',
+  sort: 'Sort records',
+  'filter-today': 'Keep only today’s records in the export',
+  'export-xlsx': 'Export Excel (.xlsx)',
+  'export-csv': 'Export CSV',
+  'export-pdf': 'Export PDF report',
+  backup: 'Create a workspace backup',
+}
+
+export async function runRecipe(recipe: Recipe, workbookId: string | null, log: (line: string) => void) {
+  const lines: string[] = []
+  const say = (s: string) => { lines.push(s); log(s) }
+  let wb = workbookId ? await db.workbooks.get(workbookId) : undefined
+  let ok = true
+  try {
+    for (const step of recipe.steps) {
+      if (step.type !== 'backup' && !wb) throw new Error('Choose a workbook for this recipe.')
+      switch (step.type) {
+        case 'snapshot':
+          await snapshot(wb!, step.label ?? `Recipe: ${recipe.name}`)
+          say('Saved a version in Version History.')
+          break
+        case 'doctor': {
+          let fixed = 0
+          const sheets = wb!.sheets.map((s) => {
+            const safe = diagnose(s).filter((i) => i.fix && 'value' in i.fix && ['whitespace', 'type', 'option'].includes(i.kind))
+            fixed += safe.length
+            return safe.length ? applyFixes(s, safe) : s
+          })
+          if (fixed) {
+            await snapshot(wb!, 'Before recipe fixes')
+            wb = { ...wb!, sheets, updatedAt: Date.now() }
+            await db.workbooks.put(wb)
+          }
+          const remaining = wb!.sheets.reduce((n, s) => n + diagnose(s).filter((i) => i.severity === 'error').length, 0)
+          say(`Excel Doctor applied ${fixed} safe fix${fixed === 1 ? '' : 'es'}; ${remaining} problem${remaining === 1 ? '' : 's'} need${remaining === 1 ? 's' : ''} a person.`)
+          break
+        }
+        case 'sort': {
+          wb = { ...wb!, sheets: wb!.sheets.map((s) => sortSheet(s, step.columnId, step.dir)) }
+          await db.workbooks.put(wb)
+          say('Sorted the records.')
+          break
+        }
+        case 'filter-today': {
+          const today = new Date().toISOString().slice(0, 10)
+          const local = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
+          wb = { ...wb!, sheets: wb!.sheets.map((s) => (s.columns.some((c) => c.id === step.columnId) ? { ...s, rows: s.rows.filter((r) => [today, local].includes(String(r.cells[step.columnId] ?? '').slice(0, 10))) } : s)) }
+          say(`Kept today’s records for the following exports (${wb.sheets.reduce((n, s) => n + s.rows.length, 0)}). The workbook itself is unchanged.`)
+          break
+        }
+        case 'export-xlsx': {
+          const profile = step.profileId ? await db.profiles.get(step.profileId) : undefined
+          await exportXlsx(wb!, { profile, record: false })
+          say('Exported the Excel file.')
+          break
+        }
+        case 'export-pdf': {
+          const profile = step.profileId ? await db.profiles.get(step.profileId) : undefined
+          await exportPdf(wb!, { profile, record: false })
+          say('Exported the PDF report.')
+          break
+        }
+        case 'export-csv':
+          for (const s of wb!.sheets) await exportCsv(wb!, s, false)
+          say('Exported CSV.')
+          break
+        case 'backup': {
+          const s = await backupNow()
+          say(`Backed up ${s.workbooks} workbooks and ${s.photos} photos.`)
+          break
+        }
+      }
+    }
+  } catch (e) {
+    ok = false
+    say(`Stopped: ${(e as Error).message}`)
+  }
+  await db.recipeRuns.put({ id: uid('run'), recipeId: recipe.id, at: Date.now(), ok, log: lines })
+  await db.recipes.update(recipe.id, { lastRunAt: Date.now(), runs: (recipe.runs ?? 0) + 1 })
+  await logActivity(ok ? 'Ran automation' : 'Automation stopped', recipe.name, workbookId ?? undefined)
+  return ok
+}
+
+export function sortSheet(s: Sheet, columnId: string, dir: 'asc' | 'desc'): Sheet {
+  const ci = s.columns.findIndex((c) => c.id === columnId)
+  if (ci < 0) return s
+  const { values } = computeSheet(s)
+  const order = s.rows.map((r, i) => ({ r, v: values[i][ci] }))
+  order.sort((a, b) => {
+    const x = a.v, y = b.v
+    if (x === null || x === '') return 1
+    if (y === null || y === '') return -1
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' })
+    return dir === 'asc' ? c : -c
+  })
+  return { ...s, rows: order.map((o) => o.r) }
+}

@@ -1,0 +1,60 @@
+import { ArrowRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { TEMPLATES, type Template } from '@/engines/templates'
+import { createWorkbook, logActivity } from '@/database/repo'
+import { PageHeader } from '@/components/shared/ui'
+import { FIELD_TYPES } from '@/features/excel/ColumnEditor'
+
+type Cat = 'All' | Template['category']
+
+export default function Templates() {
+  const nav = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const [cat, setCat] = useState<Cat>('All')
+  const [busy, setBusy] = useState<string | null>(null)
+  const use = async (t: Template) => {
+    setBusy(t.id)
+    const wb = await createWorkbook(t.name, t.build(), { templateId: t.id, emoji: t.emoji, description: t.description })
+    await logActivity('Used template', t.name, wb.id)
+    nav(`/app/w/${wb.id}/form?sheet=${wb.sheets[0].id}`)
+  }
+  useEffect(() => {
+    const id = params.get('use')
+    const t = TEMPLATES.find((x) => x.id === id)
+    if (t) { params.delete('use'); setParams(params, { replace: true }); void use(t) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const cats: Cat[] = ['All', 'Retail', 'Business', 'Education', 'Personal', 'Field work']
+  const list = TEMPLATES.filter((t) => cat === 'All' || t.category === cat)
+  return (
+    <div>
+      <PageHeader eyebrow="Template library" title="Start with a proven layout" subtitle="Each template has the right columns, choices, validation and calculations. Use it as it is, or change any column after." />
+      <div className="no-scrollbar -mx-1 mb-6 overflow-x-auto px-1">
+        <GlassTabs<Cat> aria-label="Template category" size="md" value={cat} onValueChange={setCat} options={cats.map((c) => ({ value: c, label: c }))} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {list.map((t, i) => {
+          const cols = t.build()[0].columns
+          return (
+            <article key={t.id} className="panel rise-in flex flex-col p-5" style={{ animationDelay: `${i * 40}ms` }}>
+              <div className="flex items-start justify-between">
+                <span className="text-3xl">{t.emoji}</span>
+                <span className="eyebrow !text-[10px]">{t.category}</span>
+              </div>
+              <h2 className="font-display mt-3 text-[18px] font-bold tracking-tight">{t.name}</h2>
+              <p className="mt-1 text-[14px] text-muted">{t.description}</p>
+              <ul className="mt-4 flex flex-wrap gap-1.5">
+                {cols.slice(0, 7).map((c) => <li key={c.id} className="rounded-md bg-fg/5 px-2 py-0.5 text-[12px] text-muted" title={FIELD_TYPES.find((f) => f.value === c.type)?.label}>{c.name}</li>)}
+                {cols.length > 7 && <li className="px-1 text-[12px] text-faint">+{cols.length - 7}</li>}
+              </ul>
+              <div className="mt-auto pt-5">
+                <GlassButton size="md" material="tinted" className="w-full bg-[#790B13] text-[#FFF0DC]" icon={<ArrowRight />} disabled={!!busy} onClick={() => use(t)}>{busy === t.id ? 'Creating…' : 'Use template'}</GlassButton>
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

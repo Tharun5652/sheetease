@@ -1,0 +1,72 @@
+# SheetEase user guide
+
+SheetEase lets you build and fill spreadsheets without working in tiny cells. You enter information through forms, photos, barcodes or plain sentences, and SheetEase produces a real Excel file with totals, formatting and photos in the right rows.
+
+Everything you create is stored **on your device**. Nothing is uploaded unless you export, share or back up a file yourself.
+
+## 1. Getting started
+
+1. Open the site and choose **Start for Free** (or **Open app**). There is no sign-up.
+2. A short welcome explains the idea and lets you turn on **Guided Beginner Mode** (extra tips in plain language).
+3. To install it like an app, choose **Install SheetEase** on the landing page or in Settings. On iPhone/iPad use Safari → Share → *Add to Home Screen*.
+
+## 2. Creating a workbook
+
+- **From a template** — Templates → pick one (Damaged stock, Inventory, Daily sales, Expenses, Attendance, Student marks, Site visit, Customer orders) → *Use template*.
+- **Blank** — *New* (top bar) → *Blank workbook*, or ⌘/Ctrl + Shift + N.
+- **Describe it** — AI Assistant → *Create sheet* → e.g. "track repairs with customer, phone, device, problem, cost, status and photo".
+- **Import** — Excel Files → *Import* → choose an `.xlsx` or `.csv` file. Read the import notes: SheetEase tells you what it changed or could not bring over. Your original file is kept as-is.
+
+## 3. Entering records
+
+- **Form** — the *Form* button opens large fields with drop-down choices, a date reel, photo buttons, barcode scanning and voice input per field. *Rapid Entry* keeps the form open after saving; *Focus* shows one field at a time. Unfinished forms are kept as drafts.
+- **Plain words (Zero Excel Mode)** — type "5 teddy bears at 499, packaging damaged" in the bar under the sheet or in the AI Assistant. SheetEase shows what it understood, highlights guesses, and adds nothing until you confirm. Hindi and Kannada digits and number words work too.
+- **Directly in the grid** — click a cell, type, press Enter. Paste blocks from Excel or Google Sheets. Arrow keys, Tab, Enter/F2, Delete and ⌘/Ctrl + Z/Y work as in Excel.
+- **Scan & Capture** — take many photos in a row and turn them into records later, count stock by scanning barcodes, or read a printed list/PDF into rows (text reading downloads a free engine once, after asking).
+- **Universal Inbox** — drop screenshots, receipts, Excel/CSV/PDF files or paste notes, and sort them into records later.
+
+## 4. Columns and calculations
+
+Select a column header and open the side panel to rename it, change its type, add choices, set rules (required, no duplicates, min/max, show only if…), mark it confidential, or include it in totals.
+
+Calculation columns use column names: `=[Quantity]*[Unit price]`. The **Formula builder** writes common ones for you (multiply, add, difference, percentage, GST, discount, days between dates, low-value flag, join text, round). Supported functions: SUM, PRODUCT, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, COUNTIF, COUNTIFS, SUMIF, SUMIFS, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND, ROUNDUP, ROUNDDOWN, INT, MOD, ABS, SQRT, POWER, CONCAT, CONCATENATE, TEXTJOIN, UPPER, LOWER, PROPER, TRIM, LEN, LEFT, RIGHT, MID, TODAY, NOW, YEAR, MONTH, DAY, DAYS, MATCH, INDEX, VLOOKUP (exact match), XLOOKUP.
+
+## 5. Exporting
+
+*Export* → **Excel workbook (.xlsx)**, **PDF report**, **CSV** or **Print**. Excel files contain real formulas, a totals row, drop-downs for choice columns and photos inside their rows. **Export profiles** (Automations → Export profiles) save choices such as which columns to include, photo size and file name. On phones, *Share* sends the file straight to WhatsApp, email or Drive.
+
+## 6. Keeping data clean — Excel Doctor
+
+Excel Doctor finds blank required fields, duplicates, numbers stored as text, invalid dates, emails and phones, values outside the allowed range or choices, formula errors and different spellings of the same thing (Smart Merge). It shows a before/after preview; nothing changes until you apply, and a version is saved first so you can undo.
+
+## 7. Automations — Teach Once, Work Forever
+
+A recipe is a list of steps (save a version, run Excel Doctor, sort, keep today's rows, export Excel/PDF/CSV, back up) that runs with one tap. Start from the library (e.g. *One-Tap Daily Closing*) or use **Teach Once** to record what you just did. Reorder steps by dragging.
+
+## 8. Analytics
+
+Pick a workbook, a measure and a grouping to see a bar or line chart and a table, plus plain-language insights. Everything is calculated on the device.
+
+## 9. Safety
+
+- **Version History (Excel Time Machine)** — restore any saved version; restoring first saves the current state.
+- **Recently deleted** — deleted workbooks can be restored from Excel Files.
+- **Backups** — one `.sheetease` file holds all workbooks, photos, versions, recipes, profiles and settings. Turn on *Encrypt with a passphrase* to protect it (AES-256; the passphrase cannot be recovered). Restore lets you merge or replace, after a preview.
+- **Privacy Shield** (shield icon in the top bar) blurs confidential columns while you share your screen.
+- **Connected Devices** — move work between phone and computer with a backup file; the QR code opens SheetEase on your phone.
+
+## 10. Settings
+
+Theme (light, dark, automatic), language (English, Hindi, Kannada for navigation and common buttons), Lightweight mode for older devices, Reduce motion, Accessibility mode (larger text and controls), remembered field values, photo quality, storage use and wiping all data.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| ⌘/Ctrl + K | Search files, records and actions |
+| ⌘/Ctrl + Shift + N | New workbook |
+| ⌘/Ctrl + Z / Y | Undo / redo |
+| Enter or F2 | Edit the selected cell |
+| Arrow keys, Tab | Move between cells |
+| Delete | Clear the selected cell |
+| Esc | Close a dialog or cancel editing |

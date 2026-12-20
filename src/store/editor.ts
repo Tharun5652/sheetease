@@ -1,0 +1,131 @@
+// The open workbook: edits go through here so undo/redo, autosave and the Teach Once
+// recorder see every change.
+import { create } from 'zustand'
+import type { CellValue, Column, Row, Sheet, Workbook } from '@/types'
+import { db } from '@/database/db'
+import { logActivity, newRow, saveWorkbook, snapshot } from '@/database/repo'
+
+const LIMIT = 100
+
+interface EditorState {
+  wb: Workbook | null
+  sheetId: string | null
+  past: Workbook[]
+  future: Workbook[]
+  dirty: boolean
+  lastSnapshotAt: number
+  load: (id: string) => Promise<Workbook | null>
+  close: () => void
+  setSheet: (id: string) => void
+  /** Apply a change; `label` names it for history. */
+  apply: (fn: (wb: Workbook) => Workbook, label?: string) => void
+  updateSheet: (fn: (s: Sheet) => Sheet, label?: string) => void
+  setCell: (rowId: string, colId: string, v: CellValue) => void
+  addRows: (rows: Row[], label?: string) => void
+  deleteRows: (ids: string[]) => void
+  updateColumn: (id: string, patch: Partial<Column>) => void
+  undo: () => void
+  redo: () => void
+  flush: () => Promise<void>
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+export const useEditor = create<EditorState>((set, get) => {
+  const schedule = () => {
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => void get().flush(), 400)
+  }
+  return {
+    wb: null,
+    sheetId: null,
+    past: [],
+    future: [],
+    dirty: false,
+    lastSnapshotAt: 0,
+    async load(id) {
+      if (get().wb?.id === id) return get().wb
+      await get().flush()
+      const wb = (await db.workbooks.get(id)) ?? null
+      set({ wb, sheetId: wb?.sheets[0]?.id ?? null, past: [], future: [], dirty: false, lastSnapshotAt: Date.now() })
+      return wb
+    },
+    close() {
+      void get().flush()
+      set({ wb: null, sheetId: null, past: [], future: [] })
+    },
+    setSheet: (id) => set({ sheetId: id }),
+    apply(fn, label) {
+      const cur = get().wb
+      if (!cur) return
+      const next = { ...fn(cur), updatedAt: Date.now() }
+      set({ wb: next, past: [...get().past.slice(-LIMIT + 1), cur], future: [], dirty: true })
+      schedule()
+      // A version every 10 minutes of editing, plus on named structural changes.
+      if (label && Date.now() - get().lastSnapshotAt > 10 * 60 * 1000) {
+        set({ lastSnapshotAt: Date.now() })
+        void snapshot(next, `Autosave · ${label}`)
+      }
+    },
+    updateSheet(fn, label) {
+      const sid = get().sheetId
+      get().apply((wb) => ({ ...wb, sheets: wb.sheets.map((s) => (s.id === sid ? fn(s) : s)) }), label)
+    },
+    setCell(rowId, colId, v) {
+      get().updateSheet((s) => ({ ...s, rows: s.rows.map((r) => (r.id === rowId ? { ...r, cells: { ...r.cells, [colId]: v }, updatedAt: Date.now(), unverified: r.unverified?.filter((c) => c !== colId) } : r)) }), 'Edit cell')
+    },
+    addRows(rows, label = 'Add records') {
+      get().updateSheet((s) => ({ ...s, rows: [...s.rows, ...rows] }), label)
+      const wb = get().wb
+      if (wb) void logActivity(label, `${rows.length} record${rows.length > 1 ? 's' : ''} · ${wb.name}`, wb.id)
+    },
+    deleteRows(ids) {
+      const set_ = new Set(ids)
+      get().updateSheet((s) => ({ ...s, rows: s.rows.filter((r) => !set_.has(r.id)) }), 'Delete records')
+    },
+    updateColumn(id, patch) {
+      get().updateSheet((s) => ({ ...s, columns: s.columns.map((c) => (c.id === id ? { ...c, ...patch } : c)) }), 'Edit column')
+    },
+    undo() {
+      const { past, wb, future } = get()
+      if (!past.length || !wb) return
+      const prev = past[past.length - 1]
+      set({ wb: prev, past: past.slice(0, -1), future: [wb, ...future], dirty: true, sheetId: prev.sheets.some((s) => s.id === get().sheetId) ? get().sheetId : prev.sheets[0]?.id })
+      schedule()
+    },
+    redo() {
+      const { past, wb, future } = get()
+      if (!future.length || !wb) return
+      const next = future[0]
+      set({ wb: next, past: [...past, wb], future: future.slice(1), dirty: true, sheetId: next.sheets.some((s) => s.id === get().sheetId) ? get().sheetId : next.sheets[0]?.id })
+      schedule()
+    },
+    async flush() {
+      clearTimeout(saveTimer)
+      const { wb, dirty } = get()
+      if (wb && dirty) {
+        await saveWorkbook(wb)
+        set({ dirty: false })
+      }
+    },
+  }
+})
+
+export const blankRow = (columns: Column[]) => {
+  const cells: Record<string, CellValue> = {}
+  for (const c of columns) if (c.defaultValue !== undefined) cells[c.id] = resolveDefault(c.defaultValue)
+  return newRow(cells)
+}
+
+export function resolveDefault(v: CellValue): CellValue {
+  if (v === '=TODAY()') {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  return v
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => void useEditor.getState().flush())
+  document.addEventListener('visibilitychange', () => document.hidden && void useEditor.getState().flush())
+}
