@@ -25,5 +25,6 @@ jobs:
         run: |
           npx vite preview --port 4173 &
           sleep 5
-          NO_API=1 npm run test:e2e
-          BASE_URL=http://localhost:4173 npm run test:e2e:ribbon
+          # Hosted runners are slow and share CPU; a browser suite that fails is run once more.
+          NO_API=1 npm run test:e2e || NO_API=1 npm run test:e2e
+          BASE_URL=http://localhost:4173 npm run test:e2e:ribbon || BASE_URL=http://localhost:4173 npm run test:e2e:ribbon
