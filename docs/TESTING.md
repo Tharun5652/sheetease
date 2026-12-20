@@ -89,6 +89,7 @@ Health and config; email sign-up, sign-in, wrong password, session, profile upda
 - Dialog confirm buttons used the component library’s blue; now burgundy.
 - An onnxruntime file over Cloudflare’s 25 MiB asset limit made `wrangler` refuse the build; it is no longer bundled.
 - 3.0: the Beta and Feedback Send buttons stayed on “Sent”, so a tester could not send a second report; they now reset.
+- 3.0: a screen whose code file failed to download (flaky network, or a new version deployed while the tab was open) showed the router's raw error page (found by GitHub CI). Screens now retry the download twice and then reload once.
 - 3.0: Compare workbooks named heading differences past column Z wrongly (AA showed as A).
 - 3.0: a Super Admin address registered first with a password could have been promoted once the real owner linked Google; promotion now needs a Google/GitHub sign-in with no earlier password sign-in.
 - 3.0: AutoSave silently lost the “unsaved” flag if a save failed (for example storage full); it now keeps the changes, warns once and retries.

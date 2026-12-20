@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy as reactLazy, Suspense, useEffect, type ComponentType } from 'react'
 import { createBrowserRouter, createMemoryRouter, Navigate, RouterProvider } from 'react-router-dom'
 import i18n from 'i18next'
 import { GlassToaster } from '@/components/liquid-glass/glass-toast'
@@ -7,6 +7,27 @@ import { PromptHost } from '@/components/shared/Prompt'
 import { applyDocumentClasses, useUI } from '@/store/ui'
 import { requestPersistence } from '@/database/db'
 import { Skeleton } from '@/components/shared/ui'
+
+/**
+ * Lazy screens that survive a flaky connection: a failed chunk download is retried twice, and if it
+ * still fails (often a new version was deployed while the tab was open) the page reloads once.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazy<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  return reactLazy(async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const m = await load()
+        sessionStorage.removeItem('sheetease.chunk-reload')
+        return m
+      } catch (e) {
+        if (attempt < 2) { await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); continue }
+        if (!sessionStorage.getItem('sheetease.chunk-reload')) { sessionStorage.setItem('sheetease.chunk-reload', '1'); location.reload(); await new Promise(() => {}) }
+        throw e
+      }
+    }
+  })
+}
 
 const Landing = lazy(() => import('@/pages/Landing'))
 const Docs = lazy(() => import('@/pages/Docs'))
