@@ -54,3 +54,16 @@ jobs:
       - name: Deploy
         working-directory: server
         run: npx wrangler deploy
+      - name: Create the session-signing secret on first deploy
+        working-directory: server
+        run: |
+          if ! npx wrangler secret list | grep -q '"BETTER_AUTH_SECRET"'; then
+            openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put BETTER_AUTH_SECRET
+          fi
+      - name: Check the live deployment
+        run: |
+          URL=$(node -e "const s=require('fs').readFileSync('server/wrangler.jsonc','utf8');process.stdout.write(s.match(/\"BETTER_AUTH_URL\": \"([^\"]+)\"/)[1])")
+          for i in 1 2 3 4 5 6; do curl -fsS "$URL/api/health" && break; sleep 10; done
+          curl -fsS "$URL/api/health" | grep -q '"ok":true'
+          curl -fsS -o /dev/null -w "app %{http_code}\n" "$URL/"
+          curl -fsS -o /dev/null -w "spa %{http_code}\n" "$URL/app/guardian"

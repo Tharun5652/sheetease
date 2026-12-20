@@ -16,13 +16,16 @@
     {
       "binding": "DB",
       "database_name": "sheetease",
-      // Replace with the id printed by `npx wrangler d1 create sheetease`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Production database (free plan). For your own copy, use the id printed by
+      // `npx wrangler d1 create sheetease`.
+      "database_id": "0ddc8859-f30c-438f-bd80-6b29adfe6cf5",
       "migrations_dir": "migrations"
     }
   ],
+  // Production address. Local `wrangler dev` overrides it from .dev.vars (BETTER_AUTH_URL=http://localhost:8787).
   "vars": {
-    "BETTER_AUTH_URL": "http://localhost:8787"
+    "BETTER_AUTH_URL": "https://sheetease.sheetease.workers.dev",
+    "TRUSTED_ORIGINS": "https://sheetease.onrender.com"
   },
   // Daily housekeeping (expired pairing rooms, sessions, old usage rows).
   "triggers": { "crons": ["17 3 * * *"] },

@@ -1,9 +1,10 @@
 # Render Blueprint: the SheetEase app as a free Render Static Site.
 # The API stays on Cloudflare Workers (free). Requests to /api/* are rewritten to the Worker so
 # sign-in cookies stay first-party on the Render address.
-# Before the first deploy, replace WORKER_HOST below with the Worker's address
-# (shown by `wrangler deploy`, e.g. sheetease.<account>.workers.dev), and set BETTER_AUTH_URL and
-# TRUSTED_ORIGINS on the Worker to the Render address. See docs/DEPLOYMENT.md.
+# The rewrite below points at the production Worker (sheetease.sheetease.workers.dev). The Render
+# address must be listed in the Worker's TRUSTED_ORIGINS (server/wrangler.jsonc). Google and GitHub
+# sign-in return to the Worker address, so the Worker address is the primary app URL.
+# See docs/DEPLOYMENT.md.
 services:
   - type: web
     name: sheetease
@@ -35,7 +36,7 @@ services:
     routes:
       - type: rewrite
         source: /api/*
-        destination: https://WORKER_HOST/api/*
+        destination: https://sheetease.sheetease.workers.dev/api/*
       - type: rewrite
         source: /*
         destination: /index.html
