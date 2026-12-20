@@ -1,7 +1,7 @@
-import { Archive, BarChart3, Bot, Camera, FileSpreadsheet, FormInput, HardDriveDownload, HelpCircle, History, Home, Inbox, LayoutTemplate, Settings, Smartphone, Stethoscope, Workflow, FolderKanban } from 'lucide-react'
+import { Archive, BarChart3, CircleUserRound, MessageSquareHeart, ShieldCheck, Users, Bot, Camera, FileSpreadsheet, FormInput, HardDriveDownload, HelpCircle, History, Home, Inbox, LayoutTemplate, Settings, Smartphone, Stethoscope, Workflow, FolderKanban } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-export interface NavItem { to: string; key: string; icon: LucideIcon; end?: boolean }
+export interface NavItem { to: string; key: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean }
 export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   { label: 'Workspace', items: [
     { to: '/app', key: 'home', icon: Home, end: true },
@@ -23,7 +23,13 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     { to: '/app/history', key: 'history', icon: History },
     { to: '/app/backups', key: 'backups', icon: HardDriveDownload },
   ] },
+  { label: 'Community', items: [
+    { to: '/app/community', key: 'community', icon: Users },
+    { to: '/app/feedback', key: 'feedback', icon: MessageSquareHeart },
+  ] },
   { label: '', items: [
+    { to: '/app/account', key: 'account', icon: CircleUserRound },
+    { to: '/app/admin', key: 'admin', icon: ShieldCheck, adminOnly: true },
     { to: '/app/settings', key: 'settings', icon: Settings },
     { to: '/app/help', key: 'help', icon: HelpCircle },
   ] },

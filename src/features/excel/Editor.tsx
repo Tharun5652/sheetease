@@ -456,7 +456,7 @@ function exampleFor(cols: Column[]) {
 
 function RecordDetails({ sheetColumns, row, values, onEdit, onPhotos, onVerify, onDelete }: { sheetColumns: Column[]; row: Row; values: unknown[]; onEdit: (colId: string, v: CellValue) => void; onPhotos: (colId: string) => void; onVerify: () => void; onDelete: () => void }) {
   const shield = useUI((s) => s.privacyShield)
-  const source = { manual: 'Typed by hand', import: 'Imported from a file', ocr: 'Read from a photo (OCR)', voice: 'Spoken (voice)', command: 'From a sentence', barcode: 'Scanned barcode' }[row.source ?? 'manual']
+  const source = { manual: 'Typed by hand', import: 'Imported from a file', ocr: 'Read from a photo (OCR)', voice: 'Spoken (voice)', command: 'From a sentence', barcode: 'Scanned barcode', remote: 'Sent from a paired phone' }[row.source ?? 'manual']
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-[12px]">

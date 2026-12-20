@@ -1,22 +1,27 @@
 import { db } from './db'
 import type { ActivityEntry, Attachment, Column, RecipeStep, Row, Sheet, Version, Workbook } from '@/types'
 import { uid } from '@/utils/id'
+import { ensureProjectSlot } from '@/services/account'
+import { track } from '@/services/telemetry'
 
 export const newColumn = (name: string, type: Column['type'] = 'text', extra: Partial<Column> = {}): Column => ({ id: uid('c'), name, type, ...extra })
 export const newRow = (cells: Row['cells'] = {}, source: Row['source'] = 'manual'): Row => ({ id: uid('r'), cells, createdAt: Date.now(), updatedAt: Date.now(), source })
 export const newSheet = (name = 'Sheet 1', columns: Column[] = [], rows: Row[] = []): Sheet => ({ id: uid('s'), name, columns, rows, showTotals: true })
 
 export async function createWorkbook(name: string, sheets: Sheet[] = [newSheet('Sheet 1', [newColumn('Item'), newColumn('Quantity', 'number'), newColumn('Notes')])], extra: Partial<Workbook> = {}) {
+  await ensureProjectSlot()
   const wb: Workbook = { id: uid('w'), name, sheets, createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null, ...extra }
   await db.workbooks.put(wb)
   await snapshot(wb, 'Created')
   await logActivity('Created workbook', name, wb.id)
+  track('workbook_created')
   return wb
 }
 
 export const saveWorkbook = (wb: Workbook) => db.workbooks.put({ ...wb, updatedAt: Date.now() })
 
 export async function duplicateWorkbook(wb: Workbook) {
+  await ensureProjectSlot()
   const copy: Workbook = structuredClone({ ...wb, id: uid('w'), name: `${wb.name} (copy)`, createdAt: Date.now(), updatedAt: Date.now(), pinned: false })
   // Copy photos so the duplicate stays independent.
   const photos = await db.attachments.where('workbookId').equals(wb.id).toArray()
@@ -43,7 +48,10 @@ export async function moveToTrash(id: string) {
   await db.workbooks.update(id, { deletedAt: Date.now() })
   await logActivity('Moved to Recently Deleted', wb.name, id)
 }
-export const restoreFromTrash = (id: string) => db.workbooks.update(id, { deletedAt: null })
+export async function restoreFromTrash(id: string) {
+  await ensureProjectSlot()
+  return db.workbooks.update(id, { deletedAt: null })
+}
 
 export async function purgeWorkbook(id: string) {
   await db.transaction('rw', [db.workbooks, db.attachments, db.versions, db.drafts], async () => {

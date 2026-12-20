@@ -30,6 +30,12 @@ const Settings = lazy(() => import('@/pages/app/Settings'))
 const Help = lazy(() => import('@/pages/app/Help'))
 const More = lazy(() => import('@/pages/app/More'))
 const Present = lazy(() => import('@/features/excel/Present'))
+const Account = lazy(() => import('@/features/account/Account'))
+const ResetPassword = lazy(() => import('@/features/account/ResetPassword'))
+const Community = lazy(() => import('@/features/community/Community'))
+const Feedback = lazy(() => import('@/features/community/Feedback'))
+const Admin = lazy(() => import('@/features/admin/Admin'))
+const RemotePhone = lazy(() => import('@/features/remote/RemotePhone'))
 
 const Fallback = () => (
   <div className="mx-auto w-full max-w-5xl space-y-4 p-8" aria-busy="true" aria-label="Loading">
@@ -45,6 +51,7 @@ const router = (__ARTIFACT__ ? createMemoryRouter : createBrowserRouter)(
     { path: '/', element: s(<Landing />) },
     { path: '/docs/*', element: s(<Docs />) },
     { path: '/present/:id', element: s(<Present />) },
+    { path: '/remote', element: s(<RemotePhone />) },
     {
       path: '/app',
       element: s(<AppLayout />),
@@ -67,6 +74,11 @@ const router = (__ARTIFACT__ ? createMemoryRouter : createBrowserRouter)(
         { path: 'backups', element: s(<Backups />) },
         { path: 'settings', element: s(<Settings />) },
         { path: 'help', element: s(<Help />) },
+        { path: 'account', element: s(<Account />) },
+        { path: 'reset-password', element: s(<ResetPassword />) },
+        { path: 'community', element: s(<Community />) },
+        { path: 'feedback', element: s(<Feedback />) },
+        { path: 'admin', element: s(<Admin />) },
         { path: 'more', element: s(<More />) },
         { path: '*', element: <Navigate to="/app" replace /> },
       ],

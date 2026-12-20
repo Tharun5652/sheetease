@@ -4,6 +4,7 @@
 import { confirm } from '@/components/shared/Confirm'
 import { getSetting, setSetting } from '@/database/db'
 import { useUI } from '@/store/ui'
+import { track } from '@/services/telemetry'
 
 type SR = { lang: string; interimResults: boolean; maxAlternatives: number; continuous: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null }
 
@@ -14,6 +15,7 @@ export const dictationSupported = () => typeof window !== 'undefined' && !!Ctor(
 const LANGS = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' } as const
 
 export async function startDictation(lang?: string, onPartial?: (t: string) => void): Promise<string> {
+  track('voice')
   const C = Ctor()
   if (!C) throw new Error('Voice input isn’t supported in this browser. Type instead, or use Chrome, Edge or Safari.')
   if (!(await getSetting('voice.consent', false))) {

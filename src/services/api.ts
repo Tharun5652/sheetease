@@ -1,0 +1,29 @@
+// Small client for the SheetEase API (Cloudflare Worker on the same origin).
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public body?: unknown) { super(message) }
+}
+
+const base = () => import.meta.env.VITE_API_BASE ?? ''
+
+export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, ...rest } = init
+  let res: Response
+  try {
+    res = await fetch(base() + '/api' + path, {
+      credentials: 'include',
+      ...rest,
+      headers: { ...(json !== undefined ? { 'content-type': 'application/json' } : {}), ...(rest.headers ?? {}) },
+      body: json !== undefined ? JSON.stringify(json) : rest.body,
+    })
+  } catch {
+    throw new ApiError('You seem to be offline. Your work is safe on this device; try again when you are connected.', 0)
+  }
+  const text = await res.text()
+  let body: unknown = null
+  try { body = text ? JSON.parse(text) : null } catch { body = text }
+  if (!res.ok) throw new ApiError((body as { error?: string; message?: string })?.error ?? (body as { message?: string })?.message ?? `Request failed (${res.status})`, res.status, body)
+  return body as T
+}
+
+export const apiGet = <T,>(path: string) => api<T>(path)
+export const apiSend = <T,>(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', json?: unknown, headers?: Record<string, string>) => api<T>(path, { method, json, headers })

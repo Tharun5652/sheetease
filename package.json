@@ -24,6 +24,7 @@
     "@ui-sdk/react": "^0.1.0-beta.13",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
+    "better-auth": "^1.7.31",
     "browser-image-compression": "^2.0.2",
     "clsx": "^2.1.1",
     "decimal.js": "^10.6.0",
@@ -70,6 +71,6 @@
     "workbox-build": "^7.4.1",
     "workbox-window": "^7.4.1"
   },
-  "description": "SheetEase \u2014 You do the work. We handle the Excel. A free, local-first spreadsheet PWA.",
+  "description": "SheetEase — You do the work. We handle the Excel. A free, local-first spreadsheet PWA.",
   "license": "MIT"
 }

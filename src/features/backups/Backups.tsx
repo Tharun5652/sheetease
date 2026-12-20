@@ -14,6 +14,7 @@ import { resolvedTheme, useUI } from '@/store/ui'
 import { storageEstimate } from '@/database/db'
 import { formatBytes, timeAgo } from '@/utils/id'
 import { useEditor } from '@/store/editor'
+import { track } from '@/services/telemetry'
 
 export default function Backups() {
   const [params] = useSearchParams()
@@ -53,6 +54,7 @@ export default function Backups() {
       if (!ok) return
       useEditor.setState({ wb: null })
       await restoreBackup(file, pass)
+      track('restore')
       notify.success('Backup restored')
     } catch (e) {
       notify.error('Restore failed', errorMessage(e))

@@ -1,4 +1,4 @@
-import { Copy, Download, FileSpreadsheet, FileText, LayoutGrid, List, MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Star, StarOff, Trash2, Upload, FilePlus2 } from 'lucide-react'
+import { Cloud, Share2, Copy, Download, FileSpreadsheet, FileText, LayoutGrid, List, MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Star, StarOff, Trash2, Upload, FilePlus2 } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -17,6 +17,9 @@ import { notify, errorMessage } from '@/components/shared/notify'
 import { exportPdf, exportXlsx } from '@/services/workflows'
 import { quickCreate } from '@/layouts/quickCreate'
 import { cn, timeAgo } from '@/utils/id'
+import { openPublishTemplate } from '@/features/community/PublishTemplate'
+import { openSyncDialog } from '@/features/sync/SyncDialog'
+import { SharedWithYou } from '@/features/sync/SharedWithYou'
 
 export function WorkbookMenu({ wb }: { wb: Workbook }) {
   const nav = useNavigate()
@@ -43,6 +46,9 @@ export function WorkbookMenu({ wb }: { wb: Workbook }) {
         <GlassDropdownMenuItem onSelect={() => notify.promise(exportXlsx(wb), { loading: 'Building Excel file…', success: 'Excel file ready' })}><Download /> Export Excel</GlassDropdownMenuItem>
         <GlassDropdownMenuItem onSelect={() => notify.promise(exportPdf(wb), { loading: 'Building PDF…', success: 'PDF ready' })}><FileText /> Export PDF</GlassDropdownMenuItem>
         <GlassDropdownMenuSeparator />
+        <GlassDropdownMenuItem onSelect={() => openSyncDialog(wb.id)}><Cloud /> {wb.sync ? 'Sync and sharing…' : 'Sync or share…'}</GlassDropdownMenuItem>
+        <GlassDropdownMenuItem onSelect={() => openPublishTemplate(wb)}><Share2 /> Share as community template</GlassDropdownMenuItem>
+        <GlassDropdownMenuSeparator />
         <GlassDropdownMenuItem destructive onSelect={del}><Trash2 /> Move to Recently Deleted</GlassDropdownMenuItem>
       </GlassDropdownMenuContent>
     </GlassDropdownMenu>
@@ -64,6 +70,7 @@ export function WorkbookCard({ wb }: { wb: Workbook }) {
           </div>
         </div>
         <div className="relative z-10 flex items-center gap-1">
+          {wb.sync && <Cloud className="size-4 text-primary" aria-label={wb.sync.role === 'owner' ? 'Synced' : 'Shared with you'} />}
           {wb.favourite && <Star className="size-4 fill-[#D4B58C] text-[#D4B58C]" aria-label="Favourite" />}
           <WorkbookMenu wb={wb} />
         </div>
@@ -141,6 +148,7 @@ export default function Files({ mode }: { mode: 'files' | 'workspace' }) {
           <GlassButton size="lg" className="w-12 !px-0" aria-label={view === 'grid' ? 'Show as list' : 'Show as grid'} icon={view === 'grid' ? <List /> : <LayoutGrid />} onClick={() => setView(view === 'grid' ? 'list' : 'grid')} />
         </div>
       </div>
+      {tab === 'all' && <SharedWithYou />}
       {tab === 'trash' && (list?.length ?? 0) > 0 && (
         <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4 text-[14px]">
           <span className="text-muted">Workbooks here can be restored with their photos and history.</span>

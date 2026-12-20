@@ -9,22 +9,27 @@ interface PromptRequest {
   confirmLabel?: string
   type?: 'text' | 'password'
   resolve: (v: string | null) => void
+  openedAt?: number
 }
 const usePrompt = create<{ req: PromptRequest | null }>(() => ({ req: null }))
 
 /** Ask for one short value (a name, a passphrase) in a Liquid Glass dialog. */
 export function prompt(opts: Omit<PromptRequest, 'resolve'>): Promise<string | null> {
-  return new Promise((resolve) => usePrompt.setState({ req: { ...opts, resolve } }))
+  return new Promise((resolve) => usePrompt.setState({ req: { ...opts, resolve, openedAt: Date.now() } }))
 }
 
 export function PromptHost() {
   const req = usePrompt((s) => s.req)
+  // Only the request that is showing can be answered. A close event that arrives late from the
+  // previous dialog (when one prompt follows another) must not cancel the new one.
   const done = (v: string | null) => {
-    req?.resolve(v)
+    const current = usePrompt.getState().req
+    if (!current) return
+    current.resolve(v)
     usePrompt.setState({ req: null })
   }
   return (
-    <GlassDialog open={!!req} onOpenChange={(open) => !open && req && done(null)}>
+    <GlassDialog open={!!req} onOpenChange={(open) => { const cur = usePrompt.getState().req; if (!open && cur && Date.now() - (cur.openedAt ?? 0) > 300) done(null) }}>
       <GlassDialogContent>
         <GlassDialogTitle>{req?.title ?? ''}</GlassDialogTitle>
         {req?.message ? <GlassDialogDescription>{req.message}</GlassDialogDescription> : null}
@@ -50,7 +55,7 @@ export function PromptHost() {
           />
           <GlassDialogFooter>
             <GlassDialogClose onClick={() => done(null)}>Cancel</GlassDialogClose>
-            <GlassDialogClose type="submit" variant="solid">
+            <GlassDialogClose type="submit" variant="solid" className="!bg-[#790B13] !text-[#FFF0DC] focus-visible:!outline-[#A83B43]">
               {req?.confirmLabel ?? 'Save'}
             </GlassDialogClose>
           </GlassDialogFooter>

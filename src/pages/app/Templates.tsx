@@ -6,6 +6,7 @@ import { TEMPLATES, type Template } from '@/engines/templates'
 import { createWorkbook, logActivity } from '@/database/repo'
 import { PageHeader } from '@/components/shared/ui'
 import { FIELD_TYPES } from '@/features/excel/ColumnEditor'
+import { track } from '@/services/telemetry'
 
 type Cat = 'All' | Template['category']
 
@@ -17,6 +18,7 @@ export default function Templates() {
   const use = async (t: Template) => {
     setBusy(t.id)
     const wb = await createWorkbook(t.name, t.build(), { templateId: t.id, emoji: t.emoji, description: t.description })
+    track('template_used')
     await logActivity('Used template', t.name, wb.id)
     nav(`/app/w/${wb.id}/form?sheet=${wb.sheets[0].id}`)
   }

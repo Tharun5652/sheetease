@@ -11,6 +11,7 @@ import { useEditor } from '@/store/editor'
 import { Empty, PageHeader, Pill } from '@/components/shared/ui'
 import { notify } from '@/components/shared/notify'
 import { cn } from '@/utils/id'
+import { track } from '@/services/telemetry'
 
 export default function Doctor() {
   const [params, setParams] = useSearchParams()
@@ -32,6 +33,7 @@ export default function Doctor() {
     if (!list.length) throw new Error('Nothing selected')
     const v = await snapshot(wb, 'Before Excel Doctor repairs')
     const fixed = applyFixes(sheet, list)
+    track('doctor')
     await db.workbooks.put({ ...wb, updatedAt: Date.now(), sheets: wb.sheets.map((s) => (s.id === sheet.id ? fixed : s)) })
     if (useEditor.getState().wb?.id === wb.id) useEditor.setState({ wb: null })
     await logActivity('Excel Doctor repaired', `${list.length} issue${list.length > 1 ? 's' : ''} · ${wb.name}`, wb.id)

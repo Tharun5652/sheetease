@@ -15,4 +15,4 @@ SUPER_ADMIN_EMAILS=
 RESEND_API_KEY=
 EMAIL_FROM=SheetEase <noreply@your-domain.example>
 # Local development: the Vite dev server origin.
-TRUSTED_ORIGINS=http://localhost:5173
+TRUSTED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://127.0.0.1:8787

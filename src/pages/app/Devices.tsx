@@ -1,4 +1,5 @@
-import { ArrowRightLeft, QrCode, Smartphone } from 'lucide-react'
+import { ArrowRightLeft, QrCode } from 'lucide-react'
+import { RemoteHost } from '@/features/remote/RemoteHost'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import QRCode from 'qrcode'
@@ -11,7 +12,7 @@ export default function Devices() {
   useEffect(() => void QRCode.toDataURL(url, { margin: 1, width: 240, color: { dark: '#450609', light: '#FFFAF3' } }).then(setQr), [url])
   return (
     <div className="max-w-3xl">
-      <PageHeader eyebrow="Connected Devices" title="Phone and computer, working together" subtitle="SheetEase has no server, so devices exchange data through files you control." />
+      <PageHeader eyebrow="Connected Devices" title="Phone and computer, working together" subtitle="Pair your phone as a live remote, or move work between devices with files you control." />
       <div className="grid gap-4 md:grid-cols-2">
         <section className="panel p-5 text-center">
           <QrCode className="mx-auto size-6 text-accent" />
@@ -30,10 +31,7 @@ export default function Devices() {
           <p className="mt-3 text-[13px] text-muted">Single sheets also travel as .xlsx or .csv and can be imported anywhere.</p>
         </section>
       </div>
-      <section className="panel mt-4 flex gap-3 p-5 text-[14px]">
-        <Smartphone className="size-5 shrink-0 text-gold" />
-        <div><p className="font-medium">Live pairing (Phone as Excel Remote) is not available yet.</p><p className="text-muted">Direct phone-to-computer pairing over WebRTC is planned. It needs a way to exchange connection codes without a paid server, which is still being designed. Until then, the file transfer above always works.</p></div>
-      </section>
+      <RemoteHost />
     </div>
   )
 }

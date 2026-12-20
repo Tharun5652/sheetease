@@ -13,6 +13,13 @@ import { db, storageEstimate } from '@/database/db'
 import { useUI } from '@/store/ui'
 import { cn, formatBytes, timeAgo } from '@/utils/id'
 import { NAV_GROUPS } from './nav'
+import { GUEST_LIMIT_EVENT, useAccount } from '@/services/account'
+import { setConsent, startTelemetry, telemetryState } from '@/services/telemetry'
+import { confirm } from '@/components/shared/Confirm'
+import { PublishTemplateHost } from '@/features/community/PublishTemplate'
+import { SyncDialogHost } from '@/features/sync/SyncDialog'
+import { startSyncLoop } from '@/services/sync'
+import { AnnouncementBar } from './AnnouncementBar'
 import { CommandCentre } from './CommandCentre'
 import { quickCreate } from './quickCreate'
 import { BottomSheet } from '@/components/shared/ui'
@@ -36,6 +43,8 @@ function Sidebar() {
   const storage = useStorage()
   const loc = useLocation()
   const inboxCount = useLiveQuery(() => db.inbox.where('status').equals('new').count(), [], 0)
+  const account = useAccount()
+  const isAdmin = account.user?.role === 'admin'
   const backupOld = !lastBackupAt || Date.now() - lastBackupAt > 7 * 86400000
   return (
     <aside className={cn('no-print sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface/70 transition-[width] duration-300 ease-out md:flex', collapsed ? 'w-[76px]' : 'w-[264px]')}>
@@ -51,7 +60,7 @@ function Sidebar() {
         {NAV_GROUPS.map((g, gi) => (
           <div key={gi} className="mb-3">
             {g.label && !collapsed ? <p className="eyebrow px-3 pt-3 pb-1.5 !text-[10px] !text-faint">{g.label}</p> : gi ? <div className="mx-3 my-2 h-px bg-line" /> : null}
-            {g.items.map((item) => {
+            {g.items.filter((item) => !item.adminOnly || isAdmin).map((item) => {
               const active = item.end ? loc.pathname === item.to : loc.pathname.startsWith(item.to)
               return (
                 <NavLink key={item.to} to={item.to} end={item.end} title={collapsed ? t('nav.' + item.key) : undefined} className={cn('press relative flex h-10 items-center gap-3 rounded-xl px-3 text-[14px] font-medium', active ? 'text-primary' : 'text-muted hover:bg-fg/5 hover:text-fg', collapsed && 'justify-center px-0')}>
@@ -72,6 +81,12 @@ function Sidebar() {
           </button>
         ) : (
           <div className="space-y-2.5 px-1">
+            {account.hasBackend && (
+              <NavLink to="/app/account" className="press -mx-1 flex items-center gap-2 rounded-xl px-1 py-1 hover:bg-fg/5">
+                {account.user?.image ? <img src={account.user.image} alt="" className="size-7 rounded-full object-cover" referrerPolicy="no-referrer" /> : <span className="grid size-7 place-items-center rounded-full bg-primary text-[12px] font-bold text-primary-ink">{account.user ? account.user.name.slice(0, 1).toUpperCase() : 'G'}</span>}
+                <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium text-fg">{account.user ? account.user.name : 'Guest'}</span><span className="block truncate text-faint">{account.user ? (isAdmin ? 'Super Admin' : 'Free account') : 'Sign in — it’s free'}</span></span>
+              </NavLink>
+            )}
             <div>
               <div className="mb-1 flex justify-between text-muted"><span>On-device storage</span><span className="tabular-nums">{formatBytes(storage.usage)}</span></div>
               <div className="h-1 overflow-hidden rounded-full bg-fg/8"><div className="h-full rounded-full bg-accent" style={{ width: `${storage.quota ? Math.max(2, (storage.usage / storage.quota) * 100) : 2}%` }} /></div>
@@ -257,6 +272,31 @@ export default function AppLayout() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [nav])
+  // Accounts, opt-in statistics and the guest project limit.
+  const refreshAccount = useAccount((s) => s.refresh)
+  const hasBackend = useAccount((s) => s.hasBackend)
+  const onboarded = useUI((s) => s.onboarded)
+  useEffect(() => {
+    void refreshAccount().then(() => { startTelemetry(); startSyncLoop() })
+    const onFocus = () => { if (document.visibilityState === 'visible') void refreshAccount() }
+    document.addEventListener('visibilitychange', onFocus)
+    const onLimit = async (e: Event) => {
+      const { limit } = (e as CustomEvent<{ limit: number }>).detail
+      const go = await confirm({ title: `Guests can keep ${limit} active projects`, message: 'Create a free account to unlock unlimited projects, sync and sharing. Everything you’ve made stays exactly where it is. Or move a project to Recently Deleted to make room.', confirmLabel: 'Create free account' })
+      if (go) nav('/app/account')
+    }
+    window.addEventListener(GUEST_LIMIT_EVENT, onLimit)
+    return () => { document.removeEventListener('visibilitychange', onFocus); window.removeEventListener(GUEST_LIMIT_EVENT, onLimit) }
+  }, [refreshAccount, nav])
+  useEffect(() => {
+    if (!hasBackend || !onboarded || telemetryState().consent !== null) return
+    const t = setTimeout(async () => {
+      if (telemetryState().consent !== null) return
+      const ok = await confirm({ title: 'Help make SheetEase better?', message: 'Share anonymous usage counts, such as how many Excel files were exported today and which features are used. Never file names, records, photos or anything you type. You can turn this off any time in Account or Settings.', confirmLabel: 'Share usage counts' })
+      await setConsent(ok)
+    }, 6000)
+    return () => clearTimeout(t)
+  }, [hasBackend, onboarded])
   const editor = loc.pathname.startsWith('/app/w/')
   return (
     <div className="flex min-h-dvh">
@@ -273,6 +313,7 @@ export default function AppLayout() {
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className={cn('min-w-0 flex-1', editor ? '' : 'mx-auto w-full max-w-[1280px] px-4 pt-6 pb-32 md:px-8 md:pt-8 md:pb-12')}
           >
+            {!editor && <AnnouncementBar />}
             <Outlet />
           </motion.main>
         </AnimatePresence>
@@ -280,6 +321,8 @@ export default function AppLayout() {
       <MobileNav onCreate={() => setCreate(true)} />
       <MobileSearch open={search} onClose={() => setSearch(false)} />
       <CreateSheet open={create} onClose={() => setCreate(false)} />
+      <PublishTemplateHost />
+      <SyncDialogHost />
     </div>
   )
 }

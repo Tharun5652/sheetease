@@ -70,9 +70,9 @@ adminRoutes.get('/users', async (c) => {
   const rows = await d.select({
     id: s.user.id, name: s.user.name, email: s.user.email, emailVerified: s.user.emailVerified, image: s.user.image, role: s.user.role,
     banned: s.user.banned, banReason: s.user.banReason, banExpires: s.user.banExpires, createdAt: s.user.createdAt, lastSeenAt: s.user.lastSeenAt,
-    providers: sql<string>`(select group_concat(provider_id) from account a where a.user_id = ${s.user.id})`,
-    projects: sql<number>`(select coalesce(max(project_count), 0) from installation i where i.user_id = ${s.user.id})`,
-    synced: sql<number>`(select count(*) from synced_workbook w where w.owner_id = ${s.user.id})`,
+    providers: sql<string>`(select group_concat(provider_id) from account a where a.user_id = "user"."id")`,
+    projects: sql<number>`(select coalesce(max(project_count), 0) from installation i where i.user_id = "user"."id")`,
+    synced: sql<number>`(select count(*) from synced_workbook w where w.owner_id = "user"."id")`,
   }).from(s.user).where(where).orderBy(desc(s.user.createdAt)).limit(50).offset(page * 50)
   const [{ total }] = await d.select({ total: sql<number>`count(*)` }).from(s.user).where(where)
   return c.json({ total: n(total), page, items: rows.map((r) => ({ ...r, providers: r.providers ? r.providers.split(',') : [], projects: n(r.projects), synced: n(r.synced) })) })

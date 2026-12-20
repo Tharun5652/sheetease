@@ -2,6 +2,7 @@
 // from the jsDelivr CDN when first used, after the user agrees; the photo itself never leaves the device.
 import { confirm } from '@/components/shared/Confirm'
 import { getSetting, setSetting } from '@/database/db'
+import { track } from './telemetry'
 
 export interface OcrLine { text: string; confidence: number }
 
@@ -17,6 +18,7 @@ export async function ensureOcrConsent() {
 
 export async function recognise(image: Blob, lang: 'eng' | 'hin' | 'kan' | 'eng+hin' = 'eng', onProgress?: (p: number, status: string) => void, signal?: AbortSignal): Promise<{ text: string; lines: OcrLine[]; confidence: number }> {
   if (!(await ensureOcrConsent())) throw new Error('Text reading was not allowed.')
+  track('ocr')
   const { createWorker } = await import('tesseract.js')
   if (!workerPromise || workerLang !== lang) {
     if (workerPromise) (await workerPromise).terminate()

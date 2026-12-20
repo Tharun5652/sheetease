@@ -40,7 +40,7 @@ export interface Column {
   hint?: string
 }
 
-export type RowSource = 'manual' | 'import' | 'ocr' | 'voice' | 'command' | 'barcode'
+export type RowSource = 'manual' | 'import' | 'ocr' | 'voice' | 'command' | 'barcode' | 'remote'
 
 export interface Row {
   id: string
@@ -76,6 +76,16 @@ export interface Workbook {
   /** For imported files: the attachment id of the untouched original. */
   sourceFileId?: string
   importWarnings?: string[]
+  /** Optional cloud sync. Absent for workbooks that only live on this device. */
+  sync?: WorkbookSync
+}
+
+export interface WorkbookSync {
+  version: number
+  syncedAt: number
+  role: 'owner' | 'editor' | 'viewer'
+  owner?: string
+  lastError?: string | null
 }
 
 export interface Attachment {

@@ -40,7 +40,7 @@ export function ConfirmHost() {
         ) : (
           <GlassDialogFooter>
             <GlassDialogClose onClick={() => done(false)}>Cancel</GlassDialogClose>
-            <GlassDialogClose variant="solid" onClick={() => done(true)}>
+            <GlassDialogClose variant="solid" className="!bg-[#790B13] !text-[#FFF0DC] focus-visible:!outline-[#A83B43]" onClick={() => done(true)}>
               {req?.confirmLabel ?? 'Confirm'}
             </GlassDialogClose>
           </GlassDialogFooter>

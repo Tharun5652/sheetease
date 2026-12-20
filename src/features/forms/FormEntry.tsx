@@ -21,6 +21,7 @@ import { confirm } from '@/components/shared/Confirm'
 import { resolvedTheme, useUI } from '@/store/ui'
 import { startDictation, dictationSupported } from '@/features/voice/dictation'
 import { cn } from '@/utils/id'
+import { track } from '@/services/telemetry'
 
 export default function FormEntry() {
   const { id } = useParams()
@@ -97,6 +98,7 @@ export default function FormEntry() {
     if (memoryOn) await rememberValues(sheet.columns, data)
     await db.drafts.delete(draftId)
     setSaved((n) => n + 1)
+    track('record_added')
     void logActivity('Form entry', sheet.name, wb.id)
     // Rapid Entry: keep sticky values (dates, people) and clear the rest.
     const next = blankRow(sheet.columns).cells

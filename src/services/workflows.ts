@@ -11,6 +11,7 @@ import type { ExportProfile, Recipe, RecipeStep, Sheet, Workbook } from '@/types
 import { deliver } from './files'
 import { uid } from '@/utils/id'
 import { useUI } from '@/store/ui'
+import { track } from './telemetry'
 
 const loadPhoto = (id: string) => db.attachments.get(id)
 const stamp = () => new Date().toISOString().slice(0, 10)
@@ -18,6 +19,7 @@ const stamp = () => new Date().toISOString().slice(0, 10)
 export async function exportXlsx(wb: Workbook, opts: { profile?: ExportProfile; how?: 'download' | 'share'; onProgress?: (d: number, t: number) => void; signal?: AbortSignal; record?: boolean } = {}) {
   const blob = await workbookToXlsx(wb, { profile: opts.profile, loadPhoto, onProgress: opts.onProgress, signal: opts.signal })
   await deliver(blob, `${wb.name} ${stamp()}.xlsx`, opts.how)
+  track('export_xlsx')
   if (opts.record !== false) await logActivity('Exported Excel', wb.name + (opts.profile ? ` · ${opts.profile.name}` : ''), wb.id, { type: 'export-xlsx', profileId: opts.profile?.id })
   return blob
 }
@@ -25,6 +27,7 @@ export async function exportXlsx(wb: Workbook, opts: { profile?: ExportProfile; 
 export async function exportPdf(wb: Workbook, opts: { profile?: ExportProfile; how?: 'download' | 'share'; record?: boolean } = {}) {
   const blob = await workbookToPdf(wb, { profile: opts.profile, loadPhoto })
   await deliver(blob, `${wb.name} ${stamp()}.pdf`, opts.how)
+  track('export_pdf')
   if (opts.record !== false) await logActivity('Exported PDF', wb.name, wb.id, { type: 'export-pdf', profileId: opts.profile?.id })
   return blob
 }
@@ -32,6 +35,7 @@ export async function exportPdf(wb: Workbook, opts: { profile?: ExportProfile; h
 export async function exportCsv(wb: Workbook, sheet: Sheet, record = true) {
   const blob = new Blob([sheetToCsv(sheet)], { type: 'text/csv;charset=utf-8' })
   await deliver(blob, `${wb.name} - ${sheet.name} ${stamp()}.csv`)
+  track('export_csv')
   if (record) await logActivity('Exported CSV', `${wb.name} · ${sheet.name}`, wb.id, { type: 'export-csv' })
 }
 
@@ -39,6 +43,7 @@ export async function backupNow(pass?: string) {
   const { blob, summary } = await createBackup(pass)
   await deliver(blob, `SheetEase backup ${stamp()}${pass ? ' (encrypted)' : ''}.sheetease`)
   useUI.getState().set({ lastBackupAt: Date.now() })
+  track('backup')
   await logActivity('Created backup', `${summary.workbooks} workbooks · ${summary.photos} photos${pass ? ' · encrypted' : ''}`, undefined, { type: 'backup' })
   return summary
 }
@@ -74,6 +79,7 @@ export async function importSpreadsheet(file: File) {
   }
   const final = { ...wb, sourceFileId: original.id }
   await db.workbooks.put(final)
+  track('import')
   await logActivity('Imported', `${file.name} · ${sheets.reduce((n, s) => n + s.rows.length, 0)} rows`, wb.id)
   return { wb: final, warnings }
 }
@@ -92,6 +98,7 @@ export const STEP_LABEL: Record<RecipeStep['type'], string> = {
 }
 
 export async function runRecipe(recipe: Recipe, workbookId: string | null, log: (line: string) => void) {
+  track('recipe_run')
   const lines: string[] = []
   const say = (s: string) => { lines.push(s); log(s) }
   let wb = workbookId ? await db.workbooks.get(workbookId) : undefined
