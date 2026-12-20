@@ -6,7 +6,7 @@ import { adminRoutes, cleanup } from './routes/admin'
 import { publicRoutes } from './routes/public'
 import { remoteRoutes } from './routes/remote'
 import { syncRoutes } from './routes/sync'
-import { type AppEnv, withSession } from './util'
+import { type AppEnv, costShield, withSession } from './util'
 
 const app = new Hono<AppEnv>()
 
@@ -24,6 +24,8 @@ app.use('/api/*', async (c, next) => {
 })
 app.use('/api/*', withSession)
 
+for (const path of ['/api/sync/*', '/api/remote/*', '/api/feedback', '/api/telemetry', '/api/templates', '/api/templates/*', '/api/feature-requests', '/api/feature-requests/*']) app.use(path, costShield)
+
 app.on(['GET', 'POST'], '/api/auth/*', (c) => c.get('auth').handler(c.req.raw))
 app.route('/api', publicRoutes)
 app.route('/api/admin', adminRoutes)
@@ -40,5 +42,8 @@ app.all('*', (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text('Not 
 
 export default {
   fetch: app.fetch,
-  scheduled: async (_e: ScheduledController, env: Env) => { await cleanup(env) },
+  scheduled: async (_e: ScheduledController, env: Env) => {
+    await cleanup(env)
+    await env.DB.prepare("insert into platform_counter (day, key, n) values ('last', 'cron', ?) on conflict(day, key) do update set n = excluded.n").bind(Date.now()).run()
+  },
 } satisfies ExportedHandler<Env>

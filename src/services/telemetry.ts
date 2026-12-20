@@ -10,7 +10,7 @@ export type TelemetryEvent =
   | 'community_template_installed' | 'template_published' | 'remote_session' | 'translate' | 'photo_match' | 'sync' | 'feedback'
 
 const KEY = 'sheetease.telemetry'
-export const APP_VERSION = '2.0.0'
+export const APP_VERSION = '3.0.0-beta.1'
 type State = { consent: 'granted' | 'denied' | null; installationId: string; counts: Partial<Record<TelemetryEvent, number>>; askedAt?: number }
 
 function load(): State {

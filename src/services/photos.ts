@@ -1,5 +1,5 @@
 import imageCompression from 'browser-image-compression'
-import { useUI } from '@/store/ui'
+import { effectiveMode, useUI } from '@/store/ui'
 
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/avif']
 
@@ -7,7 +7,9 @@ const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/h
 export async function preparePhoto(file: Blob, name = 'photo.jpg'): Promise<{ blob: Blob; width: number; height: number; name: string }> {
   if (file.type && !ACCEPTED.includes(file.type)) throw new Error('Only photos (JPEG, PNG, WebP, HEIC) can be attached.')
   if (file.size > 40 * 1024 * 1024) throw new Error('This photo is larger than 40 MB.')
-  const q = useUI.getState().imageQuality / 100
+  const ui = useUI.getState()
+  // Lite and Offline modes keep photos smaller to save storage and memory.
+  const q = (['lite', 'offline'].includes(effectiveMode(ui.perfMode)) ? Math.min(ui.imageQuality, 60) : ui.imageQuality) / 100
   const maxSide = Math.round(1000 + q * 1400)
   let out: Blob = file
   try {

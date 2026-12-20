@@ -3,10 +3,16 @@ export class ApiError extends Error {
   constructor(message: string, public status: number, public body?: unknown) { super(message) }
 }
 
+/** Guardian's Offline mode: no network calls at all. Read from storage to avoid an import cycle. */
+function offlineMode() {
+  try { return JSON.parse(localStorage.getItem('sheetease.ui') ?? '{}')?.state?.perfMode === 'offline' } catch { return false }
+}
+
 const base = () => import.meta.env.VITE_API_BASE ?? ''
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init
+  if (offlineMode()) throw new ApiError('Offline mode is on, so SheetEase is not using the internet. Turn it off in Guardian to use cloud features.', 0)
   let res: Response
   try {
     res = await fetch(base() + '/api' + path, {

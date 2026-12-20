@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { db } from '../auth'
 import * as s from '../schema'
-import { type AppEnv, EVENTS, FEATURE_FLAGS, GUEST_PROJECT_LIMIT, requireUser, today, turnstileOk, uid } from '../util'
+import { type AppEnv, costState, EVENTS, FEATURE_FLAGS, GUEST_PROJECT_LIMIT, requireUser, today, turnstileOk, uid } from '../util'
 
 export const publicRoutes = new Hono<AppEnv>()
 
@@ -39,6 +39,7 @@ publicRoutes.get('/config', async (c) => {
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? null,
     },
     role,
+    costShield: await costState(c.env).then((x) => ({ paused: x.paused, reason: x.reason })),
     guestProjectLimit: GUEST_PROJECT_LIMIT,
     flags: await flagsFor(c, role),
     announcements: ann.filter((a) => a.audience === 'everyone' || (a.audience === 'registered' && role !== 'guest') || role === 'admin')
@@ -86,8 +87,18 @@ publicRoutes.delete('/telemetry/:id', async (c) => {
 
 // ── Feedback and bug reports ─────────────────────────────────────────────────
 const Feedback = z.object({
-  kind: z.enum(['bug', 'idea', 'praise', 'other']),
+  kind: z.enum(['bug', 'idea', 'praise', 'other', 'rating']),
+  title: z.string().trim().max(160).optional(),
   message: z.string().trim().min(5).max(4000),
+  steps: z.string().trim().max(4000).optional(),
+  expected: z.string().trim().max(2000).optional(),
+  actual: z.string().trim().max(2000).optional(),
+  severity: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+  rating: z.number().int().min(1).max(5).optional(),
+  // Sent only when the tester ticks "include device details".
+  device: z.string().max(600).optional(),
+  // A compressed picture the tester chose to attach (JPEG/PNG data URL, at most ~300 KB).
+  screenshot: z.string().max(420_000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).optional(),
   contactEmail: z.string().email().max(200).optional().or(z.literal('')),
   page: z.string().max(200).optional(),
   installationId: z.string().max(64).optional(),
@@ -104,6 +115,20 @@ publicRoutes.post('/feedback', async (c) => {
   const { turnstileToken: _t, contactEmail, ...rest } = p.data
   await db(c.env).insert(s.feedback).values({ id: uid('fb_'), ...rest, contactEmail: contactEmail || u?.email || null, userId: u?.id ?? null })
   return c.json({ ok: true })
+})
+
+/** The signed-in tester's own reports and their status. */
+publicRoutes.get('/feedback/mine', requireUser, async (c) => {
+  const items = await db(c.env).select({ id: s.feedback.id, kind: s.feedback.kind, title: s.feedback.title, message: s.feedback.message, severity: s.feedback.severity, status: s.feedback.status, createdAt: s.feedback.createdAt, updatedAt: s.feedback.updatedAt })
+    .from(s.feedback).where(eq(s.feedback.userId, c.get('user')!.id)).orderBy(desc(s.feedback.createdAt)).limit(50)
+  return c.json({ items })
+})
+
+/** Public beta notes: changelog, known issues and roadmap. */
+publicRoutes.get('/beta', async (c) => {
+  const items = await db(c.env).select({ id: s.betaNote.id, kind: s.betaNote.kind, title: s.betaNote.title, body: s.betaNote.body, version: s.betaNote.version, status: s.betaNote.status, createdAt: s.betaNote.createdAt })
+    .from(s.betaNote).where(eq(s.betaNote.published, true)).orderBy(desc(s.betaNote.createdAt)).limit(200)
+  return c.json({ items })
 })
 
 // ── Feature voting ───────────────────────────────────────────────────────────
