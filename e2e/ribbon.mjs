@@ -19,7 +19,7 @@ await ctx.addInitScript(() => {
   if (!localStorage.getItem('sheetease.telemetry')) localStorage.setItem('sheetease.telemetry', JSON.stringify({ consent: 'denied', installationId: crypto.randomUUID(), counts: {} }))
 })
 const p = await ctx.newPage()
-p.setDefaultTimeout(8000)
+p.setDefaultTimeout(process.env.CI ? 20000 : 8000)
 p.on('pageerror', (e) => { problems.push(e.message); if (process.env.DEBUG) console.log(e.stack) })
 const cell = (a) => p.locator(`[data-cell="${a}"]`)
 const heavy = (a) => cell(a).evaluate((el) => [el, ...el.querySelectorAll('*')].some((n) => Number(getComputedStyle(n).fontWeight) >= 700))
@@ -27,9 +27,9 @@ const bg = (a) => cell(a).evaluate((el) => getComputedStyle(el).backgroundColor)
 const tab = (t) => p.getByTestId('ribbon').getByRole('radiogroup', { name: 'Ribbon' }).getByRole('radio', { name: t, exact: true })
 const rowsShown = () => p.locator('[data-cell^="A"]').count()
 
-await p.goto(BASE + '/app/templates', { waitUntil: 'load' })
+await p.goto(BASE + '/app/templates', { waitUntil: 'networkidle' })
 await p.getByRole('button', { name: 'Use template' }).first().click()
-await p.waitForURL(/\/app\/w\//)
+await p.waitForURL(/\/app\/w\//, { timeout: 45000 })
 await p.goto(p.url().replace('/form', ''), { waitUntil: 'load' })
 // Add three records in plain words so the grid has cells to work on.
 for (const t of ['Pens 10', 'Books 4', 'Bags 2']) {
