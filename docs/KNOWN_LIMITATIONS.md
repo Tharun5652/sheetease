@@ -1,4 +1,4 @@
-# Known limitations (SheetEase 2.0)
+# Known limitations (SheetEase 3.0 public beta)
 
 SheetEase is honest about what it does not do yet. These are also listed in the in-app Help centre.
 
@@ -28,9 +28,21 @@ SheetEase is honest about what it does not do yet. These are also listed in the 
 - If the Cloudflare free daily limits are reached, accounts, sync and the remote stop until the next day; everything on the device keeps working.
 
 ## Excel compatibility
-- 76 formula functions (listed in the user guide). VLOOKUP and MATCH are exact-match only. Formulas that reference other sheets, external workbooks, structured table references, array formulas or unsupported functions are imported as their last calculated values (the import notes say how many).
-- Import keeps column widths, money formats, drop-down lists and frozen columns. Charts, pivot tables, macros, conditional formatting, comments, named ranges and cell styles are not imported. Merged cells are unmerged. The original file is kept unchanged.
-- Imports are limited to 40 MB, 50,000 rows and 200 columns per sheet.
+- **202 formula functions** (Formulas → Insert function lists them all with syntax). VLOOKUP/HLOOKUP without the 4th argument are treated as exact match, unlike Excel's approximate default; pass TRUE for approximate. External workbook links, structured table references (`Table1[Col]`) and functions outside the list are imported as their last saved values, and the import notes say how many.
+- **Charts** are live in the app but reach Excel as pictures on a “Charts” sheet; they don't update in Excel. Native Excel charts are on the roadmap.
+- **Pivot tables** are snapshots on a new sheet; build again to refresh. Pivot tables in imported files are not brought in.
+- **Import keeps** cell formatting (fonts, colours, fills, borders, alignment, number formats), merges in the data area, column widths, row heights, hidden rows and columns, frozen panes, notes, https/mailto links, page setup, headers/footers, named ranges (single-area), other-sheet formulas, drop-down lists and embedded pictures. **Import does not keep** macros, slicers, native charts, conditional formatting rules from other programs, multi-area names, or merges in title rows above the column names. The original file is kept unchanged.
+- **Page templates:** the title block, logo and signature lines are printed in the PDF only; the Excel file gets paper size, margins, headers and footers.
+- **Sheet protection** in exported files has no password (Excel sheet passwords are not real protection); it prevents accidental edits only.
+- **Not built:** shapes and free-floating text boxes, threaded comments (notes only), what-if data tables and scenarios (Goal Seek is available).
+- The ribbon and grid editing tools are for screens 768 px and wider; phones use the card view and forms.
+- Imports are limited to 40 MB, files that expand past 400 MB, 50,000 rows and 200 columns per sheet.
+
+## Beta programme and Guardian
+- Screenshots attached to bug reports are stored in the database (compressed to about 300 KB). Testers are asked not to attach private data; the admin sees them one at a time.
+- Guardian's Formula and Duplicate shields check up to 50,000 rows per scan. Performance-mode recommendation uses what the browser reports (memory and network are not reported by Safari or Firefox, so they fall back to Balanced unless other signs point to Lite).
+- Cost Shield counts SheetEase's own cloud writes (default cap 40,000 a day, well under Cloudflare's 100,000). Worker request counts, CPU time and D1 reads are not visible to the app; Platform Health lists them as unavailable and points to the Cloudflare dashboard.
+- On-device AI still loads the ONNX runtime from cdn.jsdelivr.net (its 28 MB file is above Cloudflare's 25 MB static file limit); this happens only after you agree to download a model.
 
 ## Storage and devices
 - Data lives in the browser’s storage for this site. Clearing site data, uninstalling the browser, or (rarely) the browser evicting storage when the device is very low on space will remove it. SheetEase asks for persistent storage and reminds you to back up.

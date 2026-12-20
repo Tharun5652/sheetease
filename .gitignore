@@ -28,3 +28,13 @@ lerna-debug.log*
 
 # Copied from node_modules by scripts/vendor-assets.mjs
 public/vendor
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+.dev.vars
+**/.dev.vars
+*.pem
+*.key
+.wrangler

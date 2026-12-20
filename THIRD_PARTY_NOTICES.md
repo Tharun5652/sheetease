@@ -61,6 +61,7 @@ SOFTWARE.
 | motion | 15.0.3 | MIT |
 | papaparse | 5.7.2 | MIT |
 | pdfjs-dist | 6.5.438 | Apache-2.0 |
+| jsbarcode | 3.12.3 | MIT |
 | qrcode | 1.5.4 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |

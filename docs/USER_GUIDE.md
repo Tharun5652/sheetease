@@ -82,3 +82,22 @@ Theme (light, dark, automatic), language (English, Hindi, Kannada for navigation
 - **Hindi and Kannada templates.** With the app language set to हिंदी or ಕನ್ನಡ, templates open with headings and choices in that language.
 - **On-device AI.** *Settings* → *On-device AI*: optional models for private voice typing, sentence translation, the assistant and photo understanding. Each downloads once, then works offline.
 - **Super Admin.** Owners listed in `SUPER_ADMIN_EMAILS` see *Super Admin* in the sidebar: users, usage, feature switches, announcements, feedback, template review, ideas, audit log and resources.
+
+## 3.0: the Excel editor
+
+Open a workbook and choose **Grid** (on a tablet or computer, 768 px and wider). The ribbon at the top has eight tabs:
+
+- **File** — export Excel, PDF or CSV; save a copy; version history; compare two workbooks; print preview; page setup.
+- **Home** — clipboard (cut, copy, paste, paste special, format painter), font, size, bold/italic/underline/strikethrough, colours, borders, alignment, wrap, indent, rotation, merge, number formats (₹ currency, accounting, percent, decimals, dates), conditional formatting, cell styles, insert/delete cells, rows and columns, row height and column width, hide/unhide, find and replace.
+- **Insert** — charts, pivot table, QR code or barcode, note, link.
+- **Page Layout** — margins, orientation, paper size, print area, page breaks, print titles, fit to page, print gridlines, headers/footers, logo and templates (college assignment, academic report, business report, invoice).
+- **Formulas** — insert function (202 functions with descriptions), Formula Builder, ask in words, named ranges, show formulas, trace precedents and dependents.
+- **Data** — sort by several columns, filter, remove duplicates, text to columns, validation, group/ungroup rows, Goal Seek.
+- **Review** — notes, protect sheet.
+- **View** — freeze panes, gridlines, zoom.
+
+Select cells by dragging, Shift+click, clicking a row number or column letter, or Ctrl+A. Drag the small square at the corner of a selection to fill or continue a series. Sheet tabs at the bottom: double-click to rename; the arrow menu duplicates, moves, colours or deletes a sheet. Everything you set on the Page Layout tab is written into both the Excel file and the PDF.
+
+## 3.0: Guardian and the Beta Programme
+
+**Guardian** (Safety section) checks saving, formulas, duplicates, storage space, privacy, exports, backups, performance, the connection and the free-plan Cost Shield, and lets you pick Ultra, Balanced, Lite or Offline mode (Automatic picks for you). **Beta Programme** (Community section) is where you report bugs, rate the app and read the changelog, known issues and roadmap.

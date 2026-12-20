@@ -493,7 +493,7 @@ export function compareWorkbooks(a: Workbook, b: Workbook, limit = 300) {
     const va = computeSheet(sa, a).values, vb = computeSheet(sb, b).values
     if (sa.rows.length !== sb.rows.length) summary.push(`“${sa.name}”: ${sa.rows.length} vs ${sb.rows.length} records`)
     const cols = Math.max(sa.columns.length, sb.columns.length)
-    for (let c = 0; c < cols; c++) if ((sa.columns[c]?.name ?? '') !== (sb.columns[c]?.name ?? '')) out.push({ sheet: sa.name, cell: `${String.fromCharCode(65 + (c % 26))}1`, before: sa.columns[c]?.name ?? '', after: sb.columns[c]?.name ?? '' })
+    for (let c = 0; c < cols; c++) if ((sa.columns[c]?.name ?? '') !== (sb.columns[c]?.name ?? '')) out.push({ sheet: sa.name, cell: `${colName(c)}1`, before: sa.columns[c]?.name ?? '', after: sb.columns[c]?.name ?? '' })
     for (let r = 0; r < Math.max(va.length, vb.length); r++) for (let c = 0; c < cols; c++) {
       const x = formatValue(va[r]?.[c] ?? null, sa.columns[c]), y = formatValue(vb[r]?.[c] ?? null, sb.columns[c])
       if (x !== y && out.length < limit) out.push({ sheet: sa.name, cell: `${colName(c)}${r + 2}`, before: x, after: y })

@@ -1,8 +1,87 @@
-# Feature completion checklist (SheetEase 2.0)
+# Feature completion checklist (SheetEase 3.0 public beta)
 
-Status key: **Done** = built, working and passed an automated test in a real browser (Chrome) or a unit/API test, as named. **Partial** = works, with a limitation stated. **Built, not verified** = the code is in the app but could not be run end to end in the build environment (named reason); it is not claimed as working until someone runs it. **Not built** = not in this release.
+Status key: **Done** = built, working and passed an automated test named in the evidence column. **Partial** = works, with the limitation stated. **Built, not verified** = in the app but not run end to end here (reason given). **Not built** = not in this release.
 
-Test names refer to [TESTING.md](TESTING.md): *API* = `server/test/api.mjs` (70 checks), *P2* = `e2e/phase2.mjs` (20 browser steps), *F* = `e2e/features.mjs` (8 browser steps), *Smoke* = `e2e/smoke.mjs` (Phase 1, 20 steps), *Unit* = `npm test` (40 tests).
+Test names refer to [TESTING.md](TESTING.md): *Unit* = `npm test` (70 tests), *API* = `server/test/api.mjs` (91 checks), *Ribbon* = `e2e/ribbon.mjs` (11 browser steps), *Beta* = `e2e/beta.mjs` (8 browser steps), *P2* = `e2e/phase2.mjs` (20), *F* = `e2e/features.mjs` (8), *Smoke* = `e2e/smoke.mjs` (20).
+
+## Phase 3: Excel-style editor
+
+| Requirement | Status | Evidence / notes |
+|---|---|---|
+| Ribbon: File, Home, Insert, Page Layout, Formulas, Data, Review, View | Done | Ribbon (all 8 tabs present and working); shown on screens 768 px and wider, phones keep the card view |
+| Range selection (drag, Shift+click, Ctrl+A, row/column headers), name box, formula bar | Done | Ribbon (Shift+click range then fill applies to every cell); name box shows the active cell as in Excel |
+| Insert/delete cells, rows and columns with formulas adjusted | Done | Unit (`sheetformat`: references move when rows/columns are inserted or deleted); Ribbon (insert row, undo) |
+| Column widths, row heights, AutoFit, hide/unhide rows and columns | Done | Unit (XLSX round trip keeps row heights and hidden rows); hide/unhide in Home → Format |
+| Fill handle (copy and series), cut/copy/paste, paste special (values, formats, formulas, transpose) | Done | Unit (`fillSeries`, `shiftFormula`); paste special via Home → Paste special |
+| Undo/redo for every edit (100 steps) | Done | Ribbon (fill colour undone; inserted row undone) |
+| Find and replace, Go to (name box) | Done | Ribbon (Ctrl+F opens Find and Replace) |
+| Freeze panes, merge / merge & centre / unmerge (with a warning before values are lost) | Done | Unit (`merge`, `valuesLostByMerge`, XLSX merges and frozen rows) |
+| Sheets: add, rename, duplicate, move left/right, tab colour, delete | Done | Ribbon (duplicate places a full copy next to the original); Unit (duplicate remaps formatting, move) |
+| Named ranges (define, use in formulas, saved in Excel files) | Done | Unit (`functions3`, XLSX round trip keeps `Amounts`) |
+| Keyboard shortcuts (Ctrl+Z/Y/C/X/V/B/I/U/F/H/A, Ctrl+5, Ctrl+Shift+%/$, F2, Enter/Tab, arrows) | Done | Ribbon uses Ctrl+Z and Ctrl+F |
+| Formatting: font, size, bold/italic/underline/strikethrough, text and fill colour, borders (style, thickness, colour), alignment, wrap, rotation, indent | Done | Ribbon (bold, fill); Unit (styles and thick coloured borders survive XLSX export and import) |
+| Format painter, cell styles, custom number formats | Done | Format painter and styles in Home; custom formats via Cell styles. Unit (`formatWithNumFmt`) |
+| Number formats: number, currency (₹, Indian grouping), accounting, percent, decimals, date, time, text, custom | Done | Unit (`formatWithNumFmt`; `0.0%` survives XLSX) |
+| Conditional formatting: greater/less/between/equal/contains/duplicate/unique/top/bottom/blank, data bars, colour scales | Done | Unit (`conditionalStyles`); exported to Excel as real conditional formatting rules |
+| Formatting saved with the workbook and in Excel/PDF | Done | Unit (XLSX layout round trip); Ribbon (bold present in the downloaded .xlsx) |
+
+## Phase 3: page layout and printing
+
+| Requirement | Status | Evidence / notes |
+|---|---|---|
+| Margins (Normal/Narrow/Wide/custom), paper A4/A3/A5/Letter/Legal, orientation, centring | Done | Ribbon (A3 landscape → PDF MediaBox is A3 landscape; .xlsx paperSize 8 + landscape); Unit (margins and centring round trip) |
+| Print area, page breaks, print titles, scale / fit to width / fit to page, print gridlines | Done | Page Layout ribbon; written to Excel `pageSetup`, `printArea`, `printTitlesRow`, row page breaks; PDF honours them |
+| Headers and footers with page numbers, date, file and sheet name | Done | Unit (`&[Page] of &[Pages]` ↔ Excel `&P of &N`) |
+| Print preview showing the real PDF | Done | Ribbon (preview iframe holds a generated PDF) |
+| Templates: college assignment, academic report, business report, invoice; logo and signature lines | Partial | Page setup dialog. The title block, logo and signature lines are drawn in the PDF only; the Excel file gets the template's paper, margins, headers and footers but not the title block, logo or signatures (the Excel writer cannot put pictures in headers) |
+| Settings only affect the preview, not the file | None found | Every Page Layout control is written to both XLSX and PDF |
+
+## Phase 3: formulas
+
+| Requirement | Status | Evidence / notes |
+|---|---|---|
+| 150–200 functions | Done: **202** | Unit (`functions3`: the count is asserted, and every function has a catalogue entry with syntax and description); each family has value tests |
+| FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, TAKE, DROP, XLOOKUP, XMATCH, LOOKUP, TRANSPOSE | Done | Unit; results spill into neighbouring cells, `#SPILL!` when blocked |
+| PMT, FV, PV, NPER, RATE, IPMT, PPMT, NPV, IRR, XNPV, XIRR, SLN, DDB, EFFECT, NOMINAL, CUMIPMT, CUMPRINC | Done | Unit (checked against Excel's documented results) |
+| Relative/absolute references, other-sheet references (`Sheet!A1`, `'My sheet'!A1`), named ranges | Done | Unit; XLSX import keeps other-sheet formulas when every sheet exists |
+| Recalculation, dependency tracking, circular reference detection (also across sheets) | Done | Unit (`#CIRC!` across sheets) |
+| Autocomplete, function descriptions, error explanations | Done | Ribbon (typing `=SU` lists SUM… functions with their syntax) |
+| Visual Formula Builder, plain-words formula help, Insert function, precedents/dependents audit | Done | Formulas tab. Plain-words help is rule-based (no AI service) and shows the formula before inserting |
+| VLOOKUP without the 4th argument | Partial | Treated as exact match (Excel would do approximate); documented |
+
+## Phase 3: data, review and insert tools
+
+| Requirement | Status | Evidence / notes |
+|---|---|---|
+| Multi-level sort, filter, remove duplicates, text to columns | Done | Unit (`ops`: sort with blanks last, duplicates by chosen columns, split into named columns) |
+| Pivot table (rows × columns, sum/count/average/min/max) | Done | Unit (`ops`); creates a new sheet (a snapshot; refresh is on the roadmap) |
+| Goal Seek | Done | Unit (finds x for x²+3 = 52) |
+| Compare workbooks | Done | Unit (cell and heading differences with addresses) |
+| Data validation (lists, numbers between) | Done | Column settings; exported as Excel validation |
+| Group / ungroup rows (outline) | Done | Exported as Excel outline levels |
+| Protect sheet (locked cells, optional formatting) | Done | Exported with Excel sheet protection (no password: Excel sheet passwords are not real security) |
+| Notes and hyperlinks (https and mailto only) | Done | Unit (round trip) |
+| Charts: bar, column, line, pie, doughnut, area, scatter | Partial | Live charts in the app (Recharts); Excel gets them as pictures on a “Charts” sheet, not native charts |
+| QR codes and Code 128 barcodes | Done | Insert → QR / barcode adds pictures into a photo column; exported with the rows |
+| Images, logos, signatures | Done | Photo columns, page logo, signature lines in PDF |
+| Shapes and free text boxes | Not built | Not in this release |
+| Warnings for unsupported Excel features on import | Done | Import notes list pivots, macros, charts, slicers, multi-area names, title-row merges, unsupported formulas |
+
+## Phase 3: beta, Guardian, admin and platform
+
+| Requirement | Status | Evidence / notes |
+|---|---|---|
+| Beta welcome, onboarding steps, experimental labels | Done | Beta (welcome page) |
+| Report a bug: title, description, steps, expected, actual, severity, version, consented device details, optional screenshot | Done | Beta (fields sent; device details only after ticking); API (structured report, non-image screenshot refused, screenshots only for admins) |
+| Bug statuses New → Investigating → In progress → Fixed → Ready for retesting → Closed | Done | API (status update, old names refused); testers see status under My reports (API) |
+| Ratings, suggest a feature (voting board), known issues, changelog, roadmap | Done | Beta; API (admin posts/hides notes; public list) |
+| Guardian: AutoSave, Formula, Duplicate, Storage, Privacy, Export, Recovery, Performance, Connection, Cost shields | Done | Beta (10 shields with measured status); AutoSave now retries failed saves and warns once |
+| Ultra / Balanced / Lite / Offline modes, automatic recommendation | Done | Beta (Lite removes blur/animation; Offline stops all network calls) |
+| Cost Shield (pause cloud writes before the free limit; never bill) | Done | API (writes refused with 503 at the cap, resume after) |
+| Platform Health Centre (measured values; “unavailable” otherwise) | Done | API (database latency, cost counter, cron, configuration presence; request counts listed as unavailable) |
+| Analytics export | Done | Admin overview → Export 90 days as CSV |
+| Super Admin only from a provider-verified identity | Done | API (verified email + password alone is not promoted). Needs Google or GitHub sign-in with an address in `SUPER_ADMIN_EMAILS` |
+| Normal users and guests cannot reach admin screens or APIs | Done | API (403 for users, 401 for guests on every admin route tested); Beta (guest redirected) |
 
 ## Phase 2: accounts and backend (Cloudflare Workers, D1, Better Auth, Drizzle, Hono)
 

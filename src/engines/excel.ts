@@ -384,6 +384,30 @@ function toExcelValue(v: FValue, c: Column): string | number | boolean | Date | 
 
 const MAX_IMPORT_BYTES = 40 * 1024 * 1024
 const MAX_ROWS = 50000
+const MAX_INFLATED_BYTES = 400 * 1024 * 1024
+
+/**
+ * Total uncompressed size from the zip's central directory, read before anything is unpacked,
+ * so a "zip bomb" (a small file that expands to gigabytes) is refused up front.
+ * Returns null when the zip structure is not valid.
+ */
+export function zipInflatedSize(b: Uint8Array): number | null {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
+  // End of central directory: signature 0x06054b50, searched from the end (comment ≤ 65535 bytes).
+  let eocd = -1
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65535); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break }
+  if (eocd < 0) return null
+  const entries = v.getUint16(eocd + 10, true)
+  let off = v.getUint32(eocd + 16, true)
+  if (entries === 0xffff || off === 0xffffffff) return null // ZIP64 is not used by real .xlsx files of a size we accept
+  let total = 0
+  for (let k = 0; k < entries; k++) {
+    if (off + 46 > b.length || v.getUint32(off, true) !== 0x02014b50) return null
+    total += v.getUint32(off + 24, true)
+    off += 46 + v.getUint16(off + 28, true) + v.getUint16(off + 30, true) + v.getUint16(off + 32, true)
+  }
+  return total
+}
 const MAX_COLS = 200
 
 export interface ImportResult {
@@ -419,10 +443,14 @@ export async function xlsxToSheets(file: Blob): Promise<ImportResult> {
   if (file.size > MAX_IMPORT_BYTES) throw new Error('This file is larger than 40 MB. Split it or save a smaller copy, then try again.')
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer())
   if (!(head[0] === 0x50 && head[1] === 0x4b)) throw new Error('This is not a valid .xlsx workbook. Older .xls files must be saved as .xlsx in Excel or LibreOffice first.')
+  const bytes = await file.arrayBuffer()
+  const inflated = zipInflatedSize(new Uint8Array(bytes))
+  if (inflated === null) throw new Error('The workbook could not be read. It may be damaged, password-protected or not a real .xlsx file.')
+  if (inflated > MAX_INFLATED_BYTES) throw new Error('This workbook expands to more than 400 MB when opened, which is too large to open safely in the browser. Split it into smaller files.')
   const ExcelJS = await loadExcelJS()
   const book = new ExcelJS.Workbook()
   try {
-    await book.xlsx.load(await file.arrayBuffer())
+    await book.xlsx.load(bytes)
   } catch {
     throw new Error('The workbook could not be read. It may be damaged, password-protected or not a real .xlsx file.')
   }

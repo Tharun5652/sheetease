@@ -67,3 +67,19 @@ describe('XLSX layout round trip', () => {
     expect(computeSheet(s, fakeWb).values[0][0]).toBe(42.5)
   })
 })
+
+import { zipInflatedSize } from '@/engines/excel'
+describe('import safety', () => {
+  it('measures a zip before unpacking and refuses zip bombs', async () => {
+    const { zipSync } = await import('fflate')
+    const ok = zipSync({ 'a.txt': new TextEncoder().encode('hello world') })
+    expect(zipInflatedSize(ok)).toBe(11)
+    expect(zipInflatedSize(new Uint8Array([1, 2, 3, 4]))).toBeNull()
+    // A small file that claims to expand to 1 GB.
+    const bomb = zipSync({ 'big.xml': new Uint8Array(1000) }, { level: 9 })
+    const v = new DataView(bomb.buffer)
+    for (let i = bomb.length - 22; i >= 0; i--) if (v.getUint32(i, true) === 0x02014b50) { v.setUint32(i + 24, 1024 ** 3, true); break }
+    expect(zipInflatedSize(bomb)).toBe(1024 ** 3)
+    await expect(xlsxToSheets(new Blob([bomb]))).rejects.toThrow(/400 MB/)
+  })
+})
