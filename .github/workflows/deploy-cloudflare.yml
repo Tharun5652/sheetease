@@ -1,6 +1,6 @@
 # Deploys the app and API together to Cloudflare Workers (free plan) when main changes.
 # Needs two repository secrets: CLOUDFLARE_API_TOKEN (Workers Scripts:Edit + D1:Edit) and
-# CLOUDFLARE_ACCOUNT_ID. Without them the job stops at the first step and nothing is deployed.
+# CLOUDFLARE_ACCOUNT_ID. Without them the deploy job is skipped and nothing changes.
 name: Deploy to Cloudflare
 on:
   push:
@@ -10,18 +10,27 @@ permissions:
   contents: read
 concurrency: { group: deploy-cloudflare, cancel-in-progress: false }
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.s.outputs.ready }}
+    steps:
+      - id: s
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$T" ] && [ -n "$A" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Deploy skipped: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets to deploy."; echo "ready=false" >> "$GITHUB_OUTPUT"; fi
   deploy:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
-      - name: Check secrets
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository secrets to deploy."; exit 1
-          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
