@@ -307,7 +307,7 @@ function mapOutsideStrings(f: string, fn: (part: string) => string) {
 /** Move relative references by rows and columns, as when a formula is copied or filled. */
 export function shiftFormula(f: string, dRow: number, dCol: number): string {
   if (!f.startsWith('=')) return f
-  return mapOutsideStrings(f, (part) => part.replace(REF, (m, pre: string, sheet: string | undefined, dc: string, col: string, dr: string, row: string) => {
+  return mapOutsideStrings(f, (part) => part.replace(REF, (_m, pre: string, sheet: string | undefined, dc: string, col: string, dr: string, row: string) => {
     const c = dc ? letterIndex(col) : letterIndex(col) + dCol
     const r = dr ? Number(row) : Number(row) + dRow
     if (c < 0 || r < 1) return `${pre}#REF!`
