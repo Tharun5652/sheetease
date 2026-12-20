@@ -10,7 +10,8 @@ import {
 import { useState, type ReactNode } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
-import type { BorderStyle, CellStyle, Workbook } from '@/types'
+import type { BorderStyle, CellStyle, PageSetup, PaperSize, Workbook } from '@/types'
+import { DEFAULT_PAGE, MARGINS } from './PageLayout'
 import { NUMBER_FORMATS } from '@/engines/sheetformat'
 import { cn } from '@/utils/id'
 import * as ops from './ops'
@@ -117,6 +118,8 @@ export function Ribbon(p: RibbonProps) {
   const { ctx } = p
   const st: CellStyle = ops.styleAtActive(ctx)
   const has = !!ctx.sel
+  const pg: PageSetup = { ...DEFAULT_PAGE, ...(ctx.sheet.page ?? {}) }
+  const setPage = setPageOf
   const [borderStyle, setBorderStyle] = useState<BorderStyle>('thin')
   const [borderColor, setBorderColor] = useState('#28090C')
   const side = { style: borderStyle, color: borderColor }
@@ -282,11 +285,43 @@ export function Ribbon(p: RibbonProps) {
         {tab === 'page' && (
           <>
             <RGroup title="Page setup">
-              <Btn wide label="Margins, size and orientation" icon={<Ruler />} onClick={() => p.open('page')} testId="rb-page" />
-              <Btn wide label="Print preview" icon={<Printer />} onClick={() => p.open('preview')} />
+              <Menu label="Margins" icon={<Ruler />} testId="rb-margins">
+                {(['normal', 'narrow', 'wide'] as const).map((m) => <GlassDropdownMenuItem key={m} onSelect={() => setPage({ margins: MARGINS[m] }, 'Margins')}>{m[0].toUpperCase() + m.slice(1)}{pg.margins.left === MARGINS[m].left && pg.margins.top === MARGINS[m].top ? ' ✓' : ''}</GlassDropdownMenuItem>)}
+                <GlassDropdownMenuSeparator />
+                <GlassDropdownMenuItem onSelect={() => p.open('page')}>Custom margins…</GlassDropdownMenuItem>
+              </Menu>
+              <Menu label="Orientation" icon={<SquareSplitHorizontal />} testId="rb-orientation">
+                <GlassDropdownMenuItem onSelect={() => setPage({ orientation: 'portrait' }, 'Portrait')}>Portrait{pg.orientation === 'portrait' ? ' ✓' : ''}</GlassDropdownMenuItem>
+                <GlassDropdownMenuItem onSelect={() => setPage({ orientation: 'landscape' }, 'Landscape')}>Landscape{pg.orientation === 'landscape' ? ' ✓' : ''}</GlassDropdownMenuItem>
+              </Menu>
+              <Menu label="Size" icon={<FileDown />} testId="rb-size">
+                {(['A4', 'A3', 'A5', 'Letter', 'Legal'] as PaperSize[]).map((z) => <GlassDropdownMenuItem key={z} onSelect={() => setPage({ paper: z }, 'Paper size')}>{z}{pg.paper === z ? ' ✓' : ''}</GlassDropdownMenuItem>)}
+              </Menu>
+              <Menu label="Print area" icon={<Table2 />} testId="rb-printarea">
+                <GlassDropdownMenuItem disabled={!has} onSelect={() => { const a = ops.areaOf(ctx); if (a?.rowIds.length && a.colIds.length) setPage({ printArea: { r1: a.rowIds[0], r2: a.rowIds[a.rowIds.length - 1], c1: a.colIds[0], c2: a.colIds[a.colIds.length - 1] } }, 'Set print area') }}>Set print area to selection</GlassDropdownMenuItem>
+                <GlassDropdownMenuItem disabled={!pg.printArea} onSelect={() => setPage({ printArea: undefined }, 'Clear print area')}>Clear print area</GlassDropdownMenuItem>
+              </Menu>
+              <Menu label="Breaks" icon={<SplitSquareHorizontal />} testId="rb-breaks">
+                <GlassDropdownMenuItem disabled={!has} onSelect={() => { const r = ctx.active && ctx.rows[ctx.active.r]; if (r) setPage({ pageBreaks: [...new Set([...(pg.pageBreaks ?? []), r.id])] }, 'Insert page break') }}>Insert page break above this row</GlassDropdownMenuItem>
+                <GlassDropdownMenuItem disabled={!has || !pg.pageBreaks?.length} onSelect={() => { const r = ctx.active && ctx.rows[ctx.active.r]; if (r) setPage({ pageBreaks: (pg.pageBreaks ?? []).filter((x) => x !== r.id) }, 'Remove page break') }}>Remove page break</GlassDropdownMenuItem>
+                <GlassDropdownMenuItem disabled={!pg.pageBreaks?.length} onSelect={() => setPage({ pageBreaks: [] }, 'Reset page breaks')}>Reset all page breaks</GlassDropdownMenuItem>
+              </Menu>
+              <Btn wide label="Print titles" icon={<Rows3 />} active={!!pg.printTitles} onClick={() => setPage({ printTitles: !pg.printTitles }, 'Print titles')} />
+            </RGroup>
+            <RGroup title="Scale to fit">
+              <Menu label="Fit" icon={<ZoomIn />} testId="rb-fit">
+                <GlassDropdownMenuItem onSelect={() => setPage({ fit: 'width' }, 'Fit columns')}>All columns on one page{pg.fit === 'width' ? ' ✓' : ''}</GlassDropdownMenuItem>
+                <GlassDropdownMenuItem onSelect={() => setPage({ fit: 'page' }, 'Fit sheet')}>Whole sheet on one page{pg.fit === 'page' ? ' ✓' : ''}</GlassDropdownMenuItem>
+                {[100, 90, 75, 50].map((n) => <GlassDropdownMenuItem key={n} onSelect={() => setPage({ fit: 'none', scale: n }, 'Scale')}>Actual size × {n}%{pg.fit === 'none' && pg.scale === n ? ' ✓' : ''}</GlassDropdownMenuItem>)}
+              </Menu>
             </RGroup>
             <RGroup title="Sheet options">
-              <Btn wide label={ctx.sheet.showGridlines === false ? 'Show gridlines' : 'Hide gridlines'} icon={<Grid3x3 />} onClick={() => toggleGridlines(ctx)} />
+              <Btn wide label="Print gridlines" icon={<Grid3x3 />} active={!!pg.gridlines} onClick={() => setPage({ gridlines: !pg.gridlines }, 'Print gridlines')} />
+              <Btn wide label={ctx.sheet.showGridlines === false ? 'Show gridlines' : 'Hide gridlines'} icon={ctx.sheet.showGridlines === false ? <EyeOff /> : <Eye />} onClick={() => toggleGridlines(ctx)} />
+            </RGroup>
+            <RGroup title="Finish">
+              <Btn wide label="Headers, footers, logo and more" icon={<PenLine />} onClick={() => p.open('page')} testId="rb-page" />
+              <Btn wide label="Print preview" icon={<Printer />} onClick={() => p.open('preview')} />
             </RGroup>
           </>
         )}
@@ -377,6 +412,9 @@ export function Ribbon(p: RibbonProps) {
 function toggleGridlines(ctx: ops.Ctx) {
   const on = ctx.sheet.showGridlines === false
   useEditor.getState().updateSheet((s) => ({ ...s, showGridlines: on }), on ? 'Show gridlines' : 'Hide gridlines')
+}
+function setPageOf(patch: Partial<PageSetup>, label: string) {
+  useEditor.getState().updateSheet((s) => ({ ...s, page: { ...DEFAULT_PAGE, ...(s.page ?? {}), ...patch } }), label)
 }
 function setZoom(z: number) {
   useEditor.getState().updateSheet((s) => ({ ...s, zoom: z }))

@@ -114,3 +114,23 @@ describe('conditional formatting', () => {
     expect(m.get('r2|b')?.bar).toBe(0.5)
   })
 })
+
+import { duplicateSheet as dupSheet, moveSheet as mvSheet } from '@/engines/sheetformat'
+import { newColumn, newRow, newSheet } from '@/database/repo'
+describe('sheet management', () => {
+  it('duplicates a sheet with new row ids and remapped formatting', () => {
+    const a = newColumn('A')
+    const r = newRow({ [a.id]: 'x' })
+    const s = { ...newSheet('One', [a], [r]), styles: { [`${r.id}|${a.id}`]: { bold: true }, [`h|${a.id}`]: { italic: true } }, merges: [{ r1: r.id, c1: a.id, r2: r.id, c2: a.id }] }
+    const d = dupSheet(s, 'Two')
+    expect(d.id).not.toBe(s.id)
+    expect(d.rows[0].id).not.toBe(r.id)
+    expect(d.rows[0].cells[a.id]).toBe('x')
+    expect(d.styles?.[`${d.rows[0].id}|${a.id}`]).toEqual({ bold: true })
+    expect(d.styles?.[`h|${a.id}`]).toEqual({ italic: true })
+    expect(d.merges?.[0].r1).toBe(d.rows[0].id)
+    const wb = { id: 'w', name: 'w', sheets: [s, d], createdAt: 0, updatedAt: 0, deletedAt: null }
+    expect(mvSheet(wb, d.id, -1).sheets.map((x) => x.name)).toEqual(['Two', 'One'])
+    expect(mvSheet(wb, s.id, -1)).toBe(wb)
+  })
+})

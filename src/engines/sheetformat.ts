@@ -512,3 +512,33 @@ export function textWidth(text: string, font = '13.5px system-ui'): number {
   measureCtx.font = font
   return measureCtx.measureText(text).width
 }
+
+/** A full copy of a sheet (records, formatting, layout, charts) with fresh row ids. */
+export function duplicateSheet(sheet: Sheet, name: string): Sheet {
+  const copy = structuredClone(sheet)
+  const map = new Map<string, string>()
+  copy.rows = copy.rows.map((r) => { const id = uid('r'); map.set(r.id, id); return { ...r, id, createdAt: Date.now(), updatedAt: Date.now() } })
+  const rid = (id: string) => map.get(id) ?? id
+  const rekey = <T,>(o?: Record<string, T>) => (o ? Object.fromEntries(Object.entries(o).map(([k, v]) => { const [r, c] = k.split('|'); return [`${r === 'h' ? 'h' : rid(r)}|${c}`, v] })) : o)
+  copy.styles = rekey(copy.styles)
+  copy.notes = rekey(copy.notes)
+  copy.links = rekey(copy.links)
+  if (copy.rowHeights) copy.rowHeights = Object.fromEntries(Object.entries(copy.rowHeights).map(([k, v]) => [rid(k), v]))
+  copy.hiddenRows = copy.hiddenRows?.map(rid)
+  copy.merges = copy.merges?.map((m) => ({ ...m, r1: rid(m.r1), r2: rid(m.r2) }))
+  copy.groups = copy.groups?.map((g) => ({ ...g, id: uid('g'), rowIds: g.rowIds.map(rid) }))
+  copy.charts = copy.charts?.map((c) => ({ ...c, id: uid('ch') }))
+  copy.conditional = copy.conditional?.map((c) => ({ ...c, id: uid('cf') }))
+  if (copy.page) copy.page = { ...copy.page, pageBreaks: copy.page.pageBreaks?.map(rid), printArea: copy.page.printArea ? { ...copy.page.printArea, r1: rid(copy.page.printArea.r1), r2: rid(copy.page.printArea.r2) } : undefined }
+  return { ...copy, id: uid('s'), name }
+}
+
+/** Move a sheet one place left (-1) or right (+1). */
+export function moveSheet(wb: Workbook, sheetId: string, by: -1 | 1): Workbook {
+  const i = wb.sheets.findIndex((s) => s.id === sheetId)
+  const j = i + by
+  if (i < 0 || j < 0 || j >= wb.sheets.length) return wb
+  const sheets = [...wb.sheets]
+  ;[sheets[i], sheets[j]] = [sheets[j], sheets[i]]
+  return { ...wb, sheets }
+}

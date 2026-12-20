@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowUpAZ, CheckCheck, ChevronDown, Columns3, Copy, FormInput, History, LayoutList, MonitorPlay, PanelRight, Pencil, Plus, Rows3, Search, Sigma, Sparkles, Stethoscope, Table2, Trash2, X, Filter } from 'lucide-react'
+import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUpAZ, CheckCheck, ChevronDown, Columns3, Copy, FormInput, History, LayoutList, MonitorPlay, PanelRight, Pencil, Plus, Rows3, Search, Sigma, Sparkles, Stethoscope, Table2, Trash2, X, Filter } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from '@/components/liquid-glass'
@@ -17,7 +17,7 @@ import { ChartsPanel } from './Charts'
 import { PageSetupDialog, PrintPreview } from './PageLayout'
 import { ContextMenu, FormulaBar, QuickPrompts } from './EditorParts'
 import * as ops from './ops'
-import { styleKey } from '@/engines/sheetformat'
+import { duplicateSheet, moveSheet, styleKey } from '@/engines/sheetformat'
 import { downloadExport } from './ExportMenu'
 import type { CellStyle } from '@/types'
 import { ColumnEditor } from './ColumnEditor'
@@ -262,6 +262,16 @@ export default function Editor() {
     apply((w) => ({ ...w, sheets: rest }), 'Delete sheet')
     setSheet(rest[0].id)
   }
+  const duplicateThisSheet = () => {
+    const names = new Set(wb.sheets.map((s) => s.name.toLowerCase()))
+    let name = `${sheet.name} (copy)`, k = 2
+    while (names.has(name.toLowerCase())) name = `${sheet.name} (copy ${k++})`
+    const d = duplicateSheet(sheet, name)
+    apply((w) => { const i = w.sheets.findIndex((s) => s.id === sheet.id); const sheets = [...w.sheets]; sheets.splice(i + 1, 0, d); return { ...w, sheets } }, 'Duplicate sheet')
+    setSheet(d.id)
+  }
+  const moveThisSheet = (by: -1 | 1) => apply((w) => moveSheet(w, sheet.id, by), by < 0 ? 'Move sheet left' : 'Move sheet right')
+  const setTabColor = (c?: string) => updateSheet((s) => ({ ...s, tabColor: c }), 'Sheet tab colour')
   const rename = async () => {
     const name = await prompt({ title: 'Rename Workbook', label: 'Workbook name', value: wb.name })
     if (name) apply((w) => ({ ...w, name }), 'Rename')
@@ -579,8 +589,9 @@ export default function Editor() {
         </form>
         <div className="flex items-center gap-1 overflow-x-auto border-t border-line px-3 py-1.5 no-scrollbar md:px-5">
           {wb.sheets.map((s) => (
-            <button key={s.id} onClick={() => setSheet(s.id)} onDoubleClick={renameSheet} className={cn('press relative h-8 shrink-0 rounded-lg px-3 text-[13px] font-medium', s.id === sheet.id ? 'bg-primary text-primary-ink' : 'text-muted hover:bg-fg/5')}>
+            <button key={s.id} data-testid="sheet-tab" onClick={() => setSheet(s.id)} onDoubleClick={renameSheet} className={cn('press relative h-8 shrink-0 rounded-lg px-3 text-[13px] font-medium', s.id === sheet.id ? 'bg-primary text-primary-ink' : 'text-muted hover:bg-fg/5')}>
               {s.name} <span className="opacity-60">· {s.rows.length}</span>
+              {s.tabColor && <span aria-hidden className="absolute inset-x-2 bottom-0.5 h-[3px] rounded-full" style={{ background: s.tabColor }} />}
             </button>
           ))}
           <button className="btn-plain !h-8 shrink-0 !px-2" aria-label="Add sheet" onClick={addSheet}><Plus className="size-4" /></button>
@@ -588,6 +599,15 @@ export default function Editor() {
             <GlassDropdownMenuTrigger aria-label="Sheet actions" className="h-8 w-8 shrink-0 !px-0"><ChevronDown className="size-3.5" /></GlassDropdownMenuTrigger>
             <GlassDropdownMenuContent>
               <GlassDropdownMenuItem onSelect={renameSheet}><Pencil /> Rename sheet</GlassDropdownMenuItem>
+              <GlassDropdownMenuItem onSelect={duplicateThisSheet}><Copy /> Duplicate sheet</GlassDropdownMenuItem>
+              <GlassDropdownMenuItem disabled={wb.sheets[0]?.id === sheet.id} onSelect={() => moveThisSheet(-1)}><ArrowLeft /> Move left</GlassDropdownMenuItem>
+              <GlassDropdownMenuItem disabled={wb.sheets[wb.sheets.length - 1]?.id === sheet.id} onSelect={() => moveThisSheet(1)}><ArrowRight /> Move right</GlassDropdownMenuItem>
+              <GlassDropdownMenuSeparator />
+              <div className="flex items-center gap-1.5 px-2 py-1.5" role="group" aria-label="Tab colour">
+                {['#790B13', '#C9A26B', '#3D5A80', '#6B8F71', '#A83B43'].map((c) => <button key={c} type="button" aria-label={`Tab colour ${c}`} className="size-5 rounded-full ring-1 ring-line" style={{ background: c }} onClick={() => setTabColor(c)} />)}
+                <button type="button" className="text-[12px] text-muted underline" onClick={() => setTabColor(undefined)}>None</button>
+              </div>
+              <GlassDropdownMenuSeparator />
               <GlassDropdownMenuItem destructive onSelect={deleteSheet}><Trash2 /> Delete sheet</GlassDropdownMenuItem>
             </GlassDropdownMenuContent>
           </GlassDropdownMenu>

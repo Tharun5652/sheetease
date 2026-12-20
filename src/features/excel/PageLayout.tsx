@@ -19,7 +19,7 @@ export const DEFAULT_PAGE: PageSetup = {
 }
 export const pageOf = (s: Sheet): PageSetup => ({ ...DEFAULT_PAGE, ...(s.page ?? {}), margins: { ...DEFAULT_PAGE.margins, ...(s.page?.margins ?? {}) } })
 
-const MARGINS = {
+export const MARGINS = {
   normal: { top: 0.75, bottom: 0.75, left: 0.7, right: 0.7, header: 0.3, footer: 0.3 },
   narrow: { top: 0.75, bottom: 0.75, left: 0.25, right: 0.25, header: 0.3, footer: 0.3 },
   wide: { top: 1, bottom: 1, left: 1, right: 1, header: 0.5, footer: 0.5 },
