@@ -1,6 +1,6 @@
 // Super Admin dashboard. Everything here reads and writes through /api/admin/*, which checks the
 // admin role on the server for every request; hiding this screen is not the security boundary.
-import { Activity, AlertTriangle, Ban, Database, Flag, LogOut, Megaphone, MessageSquareWarning, RefreshCw, ScrollText, Search, ShieldCheck, Trash2, Users, Wrench } from 'lucide-react'
+import { HeartPulse, CheckCircle2, HelpCircle, FlaskConical, Star, Image as ImageIcon, Plus, Activity, AlertTriangle, Ban, Database, Flag, LogOut, Megaphone, MessageSquareWarning, RefreshCw, ScrollText, Search, ShieldCheck, Trash2, Users, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -18,17 +18,19 @@ import { useAccount } from '@/services/account'
 import { resolvedTheme, useUI } from '@/store/ui'
 import { cn, formatBytes, timeAgo } from '@/utils/id'
 
-type Tab = 'overview' | 'users' | 'features' | 'announcements' | 'feedback' | 'templates' | 'ideas' | 'audit' | 'resources'
+type Tab = 'overview' | 'users' | 'features' | 'announcements' | 'feedback' | 'beta' | 'templates' | 'ideas' | 'audit' | 'resources' | 'health'
 const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
   { value: 'overview', label: 'Overview', icon: <Activity /> },
   { value: 'users', label: 'Users', icon: <Users /> },
   { value: 'features', label: 'Features', icon: <Flag /> },
   { value: 'announcements', label: 'News', icon: <Megaphone /> },
-  { value: 'feedback', label: 'Feedback', icon: <MessageSquareWarning /> },
+  { value: 'feedback', label: 'Bugs & feedback', icon: <MessageSquareWarning /> },
+  { value: 'beta', label: 'Beta notes', icon: <FlaskConical /> },
   { value: 'templates', label: 'Templates', icon: <ScrollText /> },
   { value: 'ideas', label: 'Ideas', icon: <Flag /> },
   { value: 'audit', label: 'Audit log', icon: <ShieldCheck /> },
   { value: 'resources', label: 'Resources', icon: <Database /> },
+  { value: 'health', label: 'Platform health', icon: <HeartPulse /> },
 ]
 
 function useLoad<T>(path: string) {
@@ -57,6 +59,8 @@ export default function Admin() {
       {tab === 'features' && <FeaturesTab />}
       {tab === 'announcements' && <Announcements />}
       {tab === 'feedback' && <FeedbackTab />}
+      {tab === 'beta' && <BetaNotesTab />}
+      {tab === 'health' && <HealthTab />}
       {tab === 'templates' && <TemplatesTab />}
       {tab === 'ideas' && <IdeasTab />}
       {tab === 'audit' && <AuditTab />}
@@ -87,8 +91,15 @@ function Overview() {
   if (ov.error) return <p className="panel p-5 text-danger">{ov.error}</p>
   const c = ov.data?.counts
   const usage = (ov.data?.usage30d ?? []).filter((u) => u.event !== 'open').slice(0, 10).map((u) => ({ name: EVENT_LABEL[u.event] ?? u.event, value: u.total }))
+  const exportCsv = async () => {
+    const r = await api<{ series: { day: string; active: number; exports: number; newInstallations: number; signups: number }[] }>('/admin/timeseries?days=90')
+    const lines = ['day,active_installations,exports,new_installations,signups', ...r.series.map((x) => [x.day, x.active, x.exports, x.newInstallations, x.signups].join(','))]
+    const { deliver } = await import('@/services/files')
+    await deliver(new Blob([lines.join('\r\n')], { type: 'text/csv' }), `sheetease-analytics-${new Date().toISOString().slice(0, 10)}.csv`)
+  }
   return (
     <div className="space-y-5">
+      <div className="flex justify-end"><button type="button" className="btn-plain border border-line" onClick={() => void exportCsv().catch((e) => notify.error((e as Error).message))}>Export 90 days as CSV</button></div>
       {!c ? <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div> : (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Daily active" value={c.dau} hint="installations today" />
@@ -276,33 +287,127 @@ function Announcements() {
   )
 }
 
-interface Fb { id: string; kind: string; message: string; contactEmail: string | null; page: string | null; appVersion: string | null; platform: string | null; status: string; priority: string | null; adminNote: string | null; createdAt: string }
+interface Fb { id: string; kind: string; title: string | null; message: string; steps: string | null; expected: string | null; actual: string | null; severity: string | null; rating: number | null; device: string | null; hasScreenshot: boolean; contactEmail: string | null; page: string | null; appVersion: string | null; platform: string | null; status: string; priority: string | null; adminNote: string | null; createdAt: string }
+const STATUSES = [['new', 'New'], ['investigating', 'Investigating'], ['in-progress', 'In progress'], ['fixed', 'Fixed'], ['retest', 'Ready for retesting'], ['closed', 'Closed']] as const
 function FeedbackTab() {
   const [status, setStatus] = useState('open')
   const [kind, setKind] = useState('all')
+  const [shot, setShot] = useState<string | null>(null)
   const { data, reload } = useLoad<{ items: Fb[] }>(`/admin/feedback?status=${status}&kind=${kind}`)
   const patch = async (id: string, v: Partial<Fb>) => { await apiSend(`/admin/feedback/${id}`, 'PATCH', v); await reload() }
+  const ratings = data?.items.filter((f) => f.rating) ?? []
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-3">
-        <GlassTabs<string> aria-label="Status" size="sm" value={status} onValueChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'resolved', label: 'Resolved' }, { value: 'closed', label: 'Closed' }, { value: 'all', label: 'All' }]} />
-        <GlassTabs<string> aria-label="Type" size="sm" value={kind} onValueChange={setKind} options={[{ value: 'all', label: 'All types' }, { value: 'bug', label: 'Bugs' }, { value: 'idea', label: 'Ideas' }, { value: 'praise', label: 'Praise' }, { value: 'other', label: 'Other' }]} />
+        <GlassTabs<string> aria-label="Status" size="sm" value={status} onValueChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'fixed', label: 'Fixed' }, { value: 'retest', label: 'Retesting' }, { value: 'closed', label: 'Closed' }, { value: 'all', label: 'All' }]} />
+        <GlassTabs<string> aria-label="Type" size="sm" value={kind} onValueChange={setKind} options={[{ value: 'all', label: 'All types' }, { value: 'bug', label: 'Bugs' }, { value: 'idea', label: 'Ideas' }, { value: 'rating', label: 'Ratings' }, { value: 'praise', label: 'Praise' }, { value: 'other', label: 'Other' }]} />
       </div>
+      {ratings.length > 0 && <p className="text-[13px] text-muted">Average rating in this list: <b>{(ratings.reduce((a, f) => a + (f.rating ?? 0), 0) / ratings.length).toFixed(1)}</b> of 5 from {ratings.length} rating{ratings.length > 1 ? 's' : ''}.</p>}
       {!data ? <Skeleton className="h-40" /> : data.items.length === 0 ? <Empty icon={<MessageSquareWarning />} title="Nothing here" /> : data.items.map((f) => (
         <div key={f.id} className="panel space-y-2 p-4">
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-faint">
             <Pill tone={f.kind === 'bug' ? 'bad' : f.kind === 'praise' ? 'good' : 'neutral'}>{f.kind}</Pill>
+            {f.severity && <Pill tone={f.severity === 'critical' || f.severity === 'high' ? 'bad' : 'warn'}>{f.severity}</Pill>}
+            {f.rating && <span className="inline-flex items-center gap-0.5" aria-label={`${f.rating} of 5`}>{Array.from({ length: f.rating }, (_, i) => <Star key={i} className="size-3.5 fill-[#D4B58C] text-[#C9A26B]" />)}</span>}
             {f.priority && f.priority !== 'normal' && <Pill tone="warn">{f.priority}</Pill>}
             <span>{when(f.createdAt)}</span>{f.platform && <span>· {f.platform}</span>}{f.appVersion && <span>· v{f.appVersion}</span>}{f.page && <span>· {f.page}</span>}{f.contactEmail && <span>· {f.contactEmail}</span>}
           </div>
+          {f.title && <b className="block text-[15px]">{f.title}</b>}
           <p className="whitespace-pre-wrap text-[14px]">{f.message}</p>
+          {(f.steps || f.expected || f.actual) && (
+            <dl className="grid gap-2 text-[13px] md:grid-cols-3">
+              {f.steps && <div><dt className="font-semibold">Steps</dt><dd className="whitespace-pre-wrap text-muted">{f.steps}</dd></div>}
+              {f.expected && <div><dt className="font-semibold">Expected</dt><dd className="whitespace-pre-wrap text-muted">{f.expected}</dd></div>}
+              {f.actual && <div><dt className="font-semibold">Actual</dt><dd className="whitespace-pre-wrap text-muted">{f.actual}</dd></div>}
+            </dl>
+          )}
+          {f.device && <details className="text-[12px] text-muted"><summary className="cursor-pointer">Device details (shared with consent)</summary><pre className="mt-1 overflow-x-auto rounded-lg bg-fg/5 p-2">{(() => { try { return JSON.stringify(JSON.parse(f.device), null, 1) } catch { return f.device } })()}</pre></details>}
           {f.adminNote && <p className="rounded-lg bg-fg/5 p-2 text-[13px] text-muted">Note: {f.adminNote}</p>}
           <div className="flex flex-wrap gap-2">
-            <GlassSelect label="Status" className="w-40" value={f.status} onValueChange={(v) => v && patch(f.id, { status: v })} options={['new', 'triaged', 'in-progress', 'resolved', 'closed'].map((s) => ({ value: s, label: s }))} />
+            <GlassSelect label="Status" className="w-48" value={f.status} onValueChange={(v) => v && patch(f.id, { status: v })} options={STATUSES.map(([value, label]) => ({ value, label }))} />
             <GlassSelect label="Priority" className="w-36" value={f.priority ?? 'normal'} onValueChange={(v) => v && patch(f.id, { priority: v })} options={['low', 'normal', 'high', 'urgent'].map((s) => ({ value: s, label: s }))} />
+            {f.hasScreenshot && <button className="btn-plain border border-line" onClick={async () => setShot((await api<{ screenshot: string }>(`/admin/feedback/${f.id}/screenshot`)).screenshot)}><ImageIcon className="size-4" /> Screenshot</button>}
             <button className="btn-plain border border-line" onClick={async () => { const n = await prompt({ title: 'Internal note', label: 'Note', value: f.adminNote ?? '' }); if (n !== null) await patch(f.id, { adminNote: n || null }) }}>Note</button>
             <button className="btn-plain text-danger" aria-label="Delete" onClick={async () => { if (await confirm({ title: 'Delete this feedback?', confirmLabel: 'Delete' })) { await apiSend(`/admin/feedback/${f.id}`, 'DELETE'); await reload() } }}><Trash2 className="size-4" /></button>
           </div>
+        </div>
+      ))}
+      <GlassDialog open={!!shot} onOpenChange={(o) => !o && setShot(null)}>
+        <GlassDialogContent className="max-w-3xl">
+          <GlassDialogTitle>Screenshot</GlassDialogTitle>
+          <GlassDialogDescription>Attached by the tester.</GlassDialogDescription>
+          {shot && /^data:image\/(jpeg|png|webp);base64,/.test(shot) && <img src={shot} alt="Tester screenshot" className="max-h-[70vh] w-full rounded-lg object-contain" />}
+          <GlassDialogFooter><GlassDialogClose>Close</GlassDialogClose></GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    </div>
+  )
+}
+
+interface Health { checkedAt: string; database: { ok: boolean; latencyMs: number }; costShield: { writes: number; cap: number; paused: boolean; reason?: string; history: { day: string; n: number }[] }; lastCronRun: string | null; configuration: Record<string, boolean>; unavailable: string[] }
+const CONFIG_LABELS: Record<string, string> = { googleSignIn: 'Google sign-in', githubSignIn: 'GitHub sign-in', emailDelivery: 'Email delivery (password reset)', botCheck: 'Bot check (Turnstile)', superAdminListSet: 'Super Admin list', httpsOrigin: 'HTTPS app address' }
+function HealthTab() {
+  const { data, error, reload } = useLoad<Health>('/admin/health')
+  if (error) return <p className="panel p-5 text-[14px] text-danger">Platform health is unavailable: {error}</p>
+  if (!data) return <Skeleton className="h-64" />
+  const pct = Math.min(100, (data.costShield.writes / data.costShield.cap) * 100)
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <section className="panel space-y-2 p-4">
+        <div className="flex items-center justify-between"><h3 className="font-semibold">Live checks</h3><button className="btn-plain border border-line" onClick={() => void reload()}><RefreshCw className="size-4" /> Refresh</button></div>
+        <p className="text-[14px]">{data.database.ok ? <CheckCircle2 className="mr-1 inline size-4 text-success" /> : <AlertTriangle className="mr-1 inline size-4 text-danger" />}Database {data.database.ok ? `answered in ${data.database.latencyMs} ms` : 'did not answer'}</p>
+        <p className="text-[14px]">{data.lastCronRun ? <>Daily clean-up last ran {when(data.lastCronRun)}</> : <><HelpCircle className="mr-1 inline size-4 text-faint" />Daily clean-up has not reported a run yet</>}</p>
+        <p className="text-[12px] text-faint">Checked {when(data.checkedAt)}</p>
+      </section>
+      <section className="panel space-y-2 p-4">
+        <h3 className="font-semibold">Cost Shield</h3>
+        <p className="text-[14px]">{data.costShield.writes.toLocaleString()} of {data.costShield.cap.toLocaleString()} cloud writes today{data.costShield.paused ? ' — cloud saves are paused until tomorrow' : ''}</p>
+        <div className="h-2 overflow-hidden rounded-full bg-fg/10"><div className={cn('h-full rounded-full', pct > 80 ? 'bg-danger' : 'bg-primary')} style={{ width: `${Math.max(pct, 0.5)}%` }} /></div>
+        <p className="text-[12.5px] text-muted">The cap stays well under Cloudflare’s free 100,000 database writes a day. When it is reached, sync, sharing and posting pause with a clear message; nothing is billed. Change it with the COST_SHIELD_DAILY_WRITES setting.</p>
+        {data.costShield.history.length > 0 && <div className="h-28"><ResponsiveContainer><BarChart data={data.costShield.history}><XAxis dataKey="day" tick={{ fontSize: 10 }} tickFormatter={(d: string) => d.slice(5)} /><YAxis tick={{ fontSize: 10 }} width={40} /><Tooltip /><Bar dataKey="n" name="Writes" fill="#790B13" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div>}
+      </section>
+      <section className="panel space-y-2 p-4">
+        <h3 className="font-semibold">Configuration</h3>
+        <ul className="space-y-1 text-[14px]">{Object.entries(data.configuration).map(([k, v]) => <li key={k} className="flex items-center gap-2">{v ? <CheckCircle2 className="size-4 text-success" /> : <AlertTriangle className="size-4 text-warning" />}{CONFIG_LABELS[k] ?? k}: {v ? 'set up' : 'not set up'}</li>)}</ul>
+        <p className="text-[12px] text-faint">Only whether a setting exists is shown, never its value.</p>
+      </section>
+      <section className="panel space-y-2 p-4">
+        <h3 className="font-semibold">Not measured here</h3>
+        <ul className="list-disc space-y-1 pl-5 text-[13.5px] text-muted">{data.unavailable.map((u) => <li key={u}>{u}</li>)}</ul>
+        <p className="text-[12px] text-faint">These numbers are not available to the app, so they are not estimated.</p>
+      </section>
+    </div>
+  )
+}
+
+interface BetaNote { id: string; kind: 'changelog' | 'known-issue' | 'roadmap'; title: string; body: string | null; version: string | null; status: string | null; published: boolean; createdAt: string }
+function BetaNotesTab() {
+  const [kind, setKind] = useState<BetaNote['kind']>('changelog')
+  const { data, reload } = useLoad<{ items: BetaNote[] }>('/admin/beta-notes')
+  const [draft, setDraft] = useState({ title: '', body: '', version: '', status: '' })
+  const statuses = kind === 'roadmap' ? ['planned', 'building', 'shipped'] : kind === 'known-issue' ? ['open', 'fixed'] : []
+  const add = async () => {
+    if (draft.title.trim().length < 2) return notify.error('Give the note a title')
+    await apiSend('/admin/beta-notes', 'POST', { kind, title: draft.title.trim(), body: draft.body.trim() || null, version: draft.version.trim() || null, status: draft.status || null })
+    setDraft({ title: '', body: '', version: '', status: '' }); await reload(); notify.success('Posted to the Beta page')
+  }
+  const items = data?.items.filter((n) => n.kind === kind) ?? []
+  return (
+    <div className="space-y-3">
+      <GlassTabs<BetaNote['kind']> aria-label="Note type" size="sm" value={kind} onValueChange={(k) => { setKind(k); setDraft((d) => ({ ...d, status: '' })) }} options={[{ value: 'changelog', label: 'Changelog' }, { value: 'known-issue', label: 'Known issues' }, { value: 'roadmap', label: 'Roadmap' }]} />
+      <form className="panel grid gap-3 p-4 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void add() }}>
+        <label className="block text-[14px] font-medium">Title<GlassInput aria-label="Title" className="mt-1.5" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
+        {kind === 'changelog' ? <label className="block text-[14px] font-medium">Version<GlassInput aria-label="Version" className="mt-1.5" value={draft.version} onChange={(e) => setDraft({ ...draft, version: e.target.value })} placeholder="3.0.0-beta.2" /></label>
+          : <GlassSelect label="Status" value={draft.status || statuses[0]} onValueChange={(v) => v && setDraft({ ...draft, status: v })} options={statuses.map((v) => ({ value: v, label: v }))} />}
+        <label className="block text-[14px] font-medium md:col-span-2">Details<textarea className="field mt-1.5 !h-24 py-2.5" maxLength={4000} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
+        <div className="md:col-span-2"><GlassButton type="submit" size="sm"><Plus /> Post</GlassButton></div>
+      </form>
+      {!data ? <Skeleton className="h-24" /> : items.length === 0 ? <Empty icon={<FlaskConical />} title="No notes of this kind yet">The Beta page shows the notes that ship with the app until you post your own.</Empty> : items.map((n) => (
+        <div key={n.id} className="panel flex flex-wrap items-start gap-3 p-4">
+          <div className="min-w-0 flex-1"><b className="text-[14px]">{n.title}</b> {n.version && <Pill>v{n.version}</Pill>} {n.status && <Pill tone="brand">{n.status}</Pill>} {!n.published && <Pill tone="warn">hidden</Pill>}<p className="text-[13px] whitespace-pre-line text-muted">{n.body}</p></div>
+          {statuses.length > 0 && <GlassSelect label="Status" className="w-36" value={n.status ?? statuses[0]} onValueChange={async (v) => { if (v) { await apiSend(`/admin/beta-notes/${n.id}`, 'PATCH', { status: v }); await reload() } }} options={statuses.map((v) => ({ value: v, label: v }))} />}
+          <button className="btn-plain border border-line" onClick={async () => { await apiSend(`/admin/beta-notes/${n.id}`, 'PATCH', { published: !n.published }); await reload() }}>{n.published ? 'Hide' : 'Show'}</button>
+          <button className="btn-plain text-danger" aria-label="Delete note" onClick={async () => { if (await confirm({ title: 'Delete this note?', confirmLabel: 'Delete' })) { await apiSend(`/admin/beta-notes/${n.id}`, 'DELETE'); await reload() } }}><Trash2 className="size-4" /></button>
         </div>
       ))}
     </div>

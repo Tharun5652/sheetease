@@ -2,20 +2,33 @@
 
 Run on 20 December 2026 in the build environment: Linux, Node 22, Google Chrome (headless, via Playwright), `wrangler dev` 4.176 with a local D1 database. The app was built with `npm run build` and served by the Worker, so the browser tests exercise the same app + API that `wrangler deploy` ships.
 
-## Summary
+## Summary (3.0 public beta, final run 20 December 2026)
 
 | Check | Command | Result |
 |---|---|---|
-| TypeScript, strict (app) | `npm run typecheck` / `tsc -b` | Pass, 0 errors |
-| TypeScript (API) | `npm --prefix server run typecheck` | Pass, 0 errors |
-| Lint | `npm run lint` | 0 errors (37 React-compiler style warnings) |
-| Unit tests | `npm test` | **40 / 40 pass** (6 files) |
-| API end to end | `npm --prefix server test` (needs `wrangler dev`) | **70 / 70 pass** |
-| Phase 2 browser flows | `npm run test:e2e:phase2` (needs `wrangler dev`) | **20 / 20 pass**, no page errors |
+| TypeScript, strict (app) | `npx tsc -b --noEmit` | Pass, 0 errors |
+| TypeScript (API) | `cd server && npx tsc --noEmit -p .` | Pass, 0 errors |
+| Lint | `npm run lint` | 0 errors (61 React-compiler style warnings) |
+| Unit tests | `npm test` | **70 / 70 pass** (10 files) |
+| API end to end | `cd server && npm test` (needs `wrangler dev`) | **91 / 91 pass** |
+| Editor and ribbon browser tests | `npm run test:e2e:ribbon` | **11 / 11 pass**, no page errors |
+| Beta, Guardian and admin access browser tests | `npm run test:e2e:beta` | **8 / 8 pass**, no page errors |
+| Phase 2 browser flows | `npm run test:e2e:phase2` | **20 / 20 pass**, no page errors |
 | On-device feature browser tests | `node e2e/features.mjs` | **8 / 8 pass**, no page errors |
-| Phase 1 smoke test (regression) | `BASE_URL=http://127.0.0.1:8787 npm run test:e2e` | **20 / 20 pass**, no page errors |
-| Production build + PWA | `npm run build` | Pass; 161 files precached (6.3 MB); OCR engine cached on first use |
-| Cloudflare bundle check | `cd server && npx wrangler deploy --dry-run` | Pass; 489 KB gzipped Worker, 177 assets |
+| Phase 1 smoke test (regression) | `npm run test:e2e` | **20 / 20 pass**, no page errors |
+| Production build + PWA | `npm run build` | Pass; 180 files precached (6.7 MB) |
+| Cloudflare bundle check | `cd server && npx wrangler deploy --dry-run` | Pass; 491 KB gzipped Worker, 196 assets |
+
+All browser suites ran against `wrangler dev` (`BASE_URL=http://127.0.0.1:8787`, `CHROME_PATH=/usr/bin/google-chrome`), so they exercise the same app + API that `wrangler deploy` ships.
+
+### New in 3.0
+- `functions3.test.ts` (13): 202 functions registered and catalogued; maths, statistics, text, dates, logic, lookup, dynamic arrays (FILTER/SORT/UNIQUE/SEQUENCE spill), financial functions against Excel's documented results, other-sheet references, named ranges, cross-sheet circular references.
+- `sheetformat.test.ts` (9): styles, borders, merges and lost-value warning, number formats with Indian grouping, conditional formatting, references kept when rows/columns are inserted or deleted, fill series, sheet duplicate and move.
+- `xlsxlayout.test.ts` (2): export then import keeps fonts, colours, fills, thick coloured borders, alignment, wrap, header styles, percent format, merges, notes, links, row heights, hidden rows, frozen rows, gridlines, A3 landscape, margins, centring, fit to width, print titles, footer page numbers, named ranges and an other-sheet formula; zip-bomb files are refused before unpacking.
+- `ops.test.ts` (6): multi-level sort, remove duplicates, text to columns, pivot table, Goal Seek, compare workbooks.
+- `e2e/ribbon.mjs` (11): eight ribbon tabs, bold, Shift+click range, fill colour on a range and undo, formula autocomplete, Find and Replace, insert row and undo, A3 landscape PDF preview (page size read from the PDF), Excel download keeps bold and A3 landscape, duplicate sheet.
+- `e2e/beta.mjs` (8): Beta welcome/changelog/known issues, structured bug report, device details only after consent, rating, 10 Guardian shields with measured status, Lite and Offline modes, guests redirected away from admin and refused by the admin API.
+- API (21 new checks): structured bug reports, screenshot type check and admin-only access, ratings, My reports, six bug statuses, beta notes (post, hide, admin-only), Platform Health, Cost Shield pause and resume, Super Admin not granted to a verified email with only a password.
 
 ## Unit tests (`src/tests/`)
 
@@ -75,6 +88,10 @@ Health and config; email sign-up, sign-in, wrong password, session, profile upda
 - The usage-statistics question appeared as a pop-up over the form and blocked the Phase 1 flow; now a quiet card.
 - Dialog confirm buttons used the component library’s blue; now burgundy.
 - An onnxruntime file over Cloudflare’s 25 MiB asset limit made `wrangler` refuse the build; it is no longer bundled.
+- 3.0: the Beta and Feedback Send buttons stayed on “Sent”, so a tester could not send a second report; they now reset.
+- 3.0: Compare workbooks named heading differences past column Z wrongly (AA showed as A).
+- 3.0: a Super Admin address registered first with a password could have been promoted once the real owner linked Google; promotion now needs a Google/GitHub sign-in with no earlier password sign-in.
+- 3.0: AutoSave silently lost the “unsaved” flag if a save failed (for example storage full); it now keeps the changes, warns once and retries.
 
 ## Not tested here (and why)
 
@@ -83,5 +100,6 @@ Health and config; email sign-up, sign-in, wrong password, session, profile upda
 - **On-device AI models (Whisper, NLLB, Qwen, CLIP)** — the Hugging Face Hub is blocked here, so no model was downloaded or run. Marked “Built, not verified”.
 - **Phone remote across two real devices/networks** — tested between two browser pages on one machine. Different Wi-Fi/mobile networks depend on STUN; networks that need a TURN relay won’t connect.
 - **Password-reset emails** — need a Resend key.
-- **Deployment to a real Cloudflare account** — needs your login. `npx wrangler deploy --dry-run` passes: Worker bundle 2.8 MB (489 KB gzipped, under the free plan’s 3 MB limit), 177 asset files, D1 and assets bindings found.
+- **Deployment to a real Cloudflare account or Render** — the Cloudflare and Render connectors were not usable from the build session, so nothing was deployed. `npx wrangler deploy --dry-run` passes: 491 KB gzipped Worker (free plan limit 3 MB), 196 asset files, D1 and assets bindings found. The GitHub Actions deploy workflow has not run yet (it needs your Cloudflare API token as a repository secret).
+- **Render rewrite of `/api/*` to the Worker** — configured in `render.yaml` from Render's documentation; not run, because no Render service exists yet.
 - Safari, Firefox, real phones, camera, microphone.

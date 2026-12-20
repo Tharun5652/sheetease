@@ -34,6 +34,8 @@ const Account = lazy(() => import('@/features/account/Account'))
 const ResetPassword = lazy(() => import('@/features/account/ResetPassword'))
 const Community = lazy(() => import('@/features/community/Community'))
 const Feedback = lazy(() => import('@/features/community/Feedback'))
+const Beta = lazy(() => import('@/features/community/Beta'))
+const Guardian = lazy(() => import('@/pages/app/Guardian'))
 const Admin = lazy(() => import('@/features/admin/Admin'))
 const RemotePhone = lazy(() => import('@/features/remote/RemotePhone'))
 const Translator = lazy(() => import('@/features/translator/Translator'))
@@ -79,6 +81,8 @@ const router = (__ARTIFACT__ ? createMemoryRouter : createBrowserRouter)(
         { path: 'reset-password', element: s(<ResetPassword />) },
         { path: 'community', element: s(<Community />) },
         { path: 'feedback', element: s(<Feedback />) },
+        { path: 'beta', element: s(<Beta />) },
+        { path: 'guardian', element: s(<Guardian />) },
         { path: 'admin', element: s(<Admin />) },
         { path: 'translator', element: s(<Translator />) },
         { path: 'more', element: s(<More />) },
@@ -95,7 +99,7 @@ export default function App() {
   useEffect(() => {
     applyDocumentClasses(ui)
     void i18n.changeLanguage(ui.language)
-  }, [ui.theme, ui.lightweight, ui.reduceMotion, ui.privacyShield, ui.accessibility, ui.language]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.theme, ui.perfMode, ui.lightweight, ui.reduceMotion, ui.privacyShield, ui.accessibility, ui.language]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)')
     const on = () => applyDocumentClasses(useUI.getState())

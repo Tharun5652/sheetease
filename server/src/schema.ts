@@ -129,20 +129,43 @@ export const auditLog = sqliteTable('audit_log', {
 // ── Feedback, bugs, feature voting ───────────────────────────────────────────
 export const feedback = sqliteTable('feedback', {
   id: text('id').primaryKey(),
-  kind: text('kind').notNull(), // bug | idea | praise | other
+  kind: text('kind').notNull(), // bug | idea | praise | other | rating
+  title: text('title'),
   message: text('message').notNull(),
+  steps: text('steps'),
+  expected: text('expected'),
+  actual: text('actual'),
+  severity: text('severity'), // low | medium | high | critical
+  rating: integer('rating'), // 1–5 for kind = rating
+  /** Browser, screen and app details; only when the tester ticks the consent box. */
+  device: text('device'),
+  /** Optional compressed screenshot (data URL, ≤ 300 KB) the tester chose to attach. */
+  screenshot: text('screenshot'),
   contactEmail: text('contact_email'),
   userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
   installationId: text('installation_id'),
   appVersion: text('app_version'),
   platform: text('platform'),
   page: text('page'),
-  status: text('status').notNull().default('new'), // new | triaged | in-progress | resolved | closed
+  status: text('status').notNull().default('new'), // new | investigating | in-progress | fixed | retest | closed
   priority: text('priority').default('normal'),
   adminNote: text('admin_note'),
   createdAt: ts('created_at').notNull().default(now),
   updatedAt: ts('updated_at').notNull().default(now),
 }, (t) => [index('feedback_status_idx').on(t.status, t.createdAt)])
+
+// ── Beta programme: changelog, known issues and roadmap entries ─────────────
+export const betaNote = sqliteTable('beta_note', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(), // changelog | known-issue | roadmap
+  title: text('title').notNull(),
+  body: text('body'),
+  version: text('version'),
+  status: text('status'), // roadmap: planned | building | shipped; known-issue: open | fixed
+  published: integer('published', { mode: 'boolean' }).notNull().default(true),
+  createdAt: ts('created_at').notNull().default(now),
+  updatedAt: ts('updated_at').notNull().default(now),
+}, (t) => [index('beta_note_kind_idx').on(t.kind, t.createdAt)])
 
 export const featureRequest = sqliteTable('feature_request', {
   id: text('id').primaryKey(),
@@ -217,3 +240,11 @@ export const remoteRoom = sqliteTable('remote_room', {
   createdAt: ts('created_at').notNull().default(now),
   expiresAt: ts('expires_at').notNull(),
 }, (t) => [uniqueIndex('remote_code_idx').on(t.code)])
+
+// ── Platform counters (Cost Shield) ──────────────────────────────────────────
+/** Daily counters of the app's own cloud writes, used to pause cloud saves before the free plan runs out. */
+export const platformCounter = sqliteTable('platform_counter', {
+  day: text('day').notNull(),
+  key: text('key').notNull(),
+  n: integer('n').notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.day, t.key] })])

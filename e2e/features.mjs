@@ -13,7 +13,7 @@ const dir = mkdtempSync(join(tmpdir(), 'sheetease-'))
 let failed = 0
 const problems = []
 const step = async (name, fn) => {
-  try { await fn(); console.log('PASS', name) } catch (e) { failed++; console.log('FAIL', name, '-', String(e.message).split('\n')[0]) }
+  try { await fn(); console.log('PASS', name) } catch (e) { failed++; console.log('FAIL', name, '-', process.env.DEBUG ? e.message : String(e.message).split('\n')[0]) }
 }
 const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } })
 await ctx.addInitScript(() => {
@@ -138,7 +138,7 @@ await step('an AI model that cannot be downloaded shows a clear error (no crash)
   // In the test environment the Hugging Face Hub is not reachable, so this checks the failure path only.
   const row = p.locator('li').filter({ hasText: 'Voice typing (Whisper base)' })
   await row.getByRole('button', { name: /Download|Load/ }).click()
-  await p.getByRole('button', { name: 'Download' }).last().click()
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Download', exact: true }).click()
   await row.locator('.text-danger').waitFor({ timeout: 60000 })
   console.log('   model error shown:', (await row.locator('.text-danger').innerText()).slice(0, 120))
 })

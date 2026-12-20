@@ -116,3 +116,5 @@ export async function suggestionsFor(field: string, limit = 6) {
   const rows = await db.memory.where('field').equals(field.toLowerCase()).toArray()
   return rows.sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed).slice(0, limit).map((r) => r.value)
 }
+
+export const getAttachment = (id: string) => db.attachments.get(id)

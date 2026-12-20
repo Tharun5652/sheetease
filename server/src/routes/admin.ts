@@ -1,9 +1,9 @@
-import { and, desc, eq, gte, like, or, sql } from 'drizzle-orm'
+import { getTableColumns, and, desc, eq, gte, like, or, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { db } from '../auth'
 import * as s from '../schema'
-import { type AppEnv, audit, daysAgo, FEATURE_FLAGS, requireAdmin, uid } from '../util'
+import { type AppEnv, audit, costState, daysAgo, FEATURE_FLAGS, requireAdmin, uid } from '../util'
 
 export const adminRoutes = new Hono<AppEnv>()
 adminRoutes.use('*', requireAdmin)
@@ -199,13 +199,22 @@ adminRoutes.get('/feedback', async (c) => {
   const status = c.req.query('status')
   const kind = c.req.query('kind')
   const conds = []
-  if (status && status !== 'all') conds.push(status === 'open' ? sql`${s.feedback.status} in ('new','triaged','in-progress')` : eq(s.feedback.status, status))
+  if (status && status !== 'all') conds.push(status === 'open' ? sql`${s.feedback.status} in ('new','investigating','in-progress','retest')` : eq(s.feedback.status, status))
   if (kind && kind !== 'all') conds.push(eq(s.feedback.kind, kind))
-  return c.json({ items: await db(c.env).select().from(s.feedback).where(conds.length ? and(...conds) : undefined).orderBy(desc(s.feedback.createdAt)).limit(200) })
+  // Screenshots are left out of the list (they can be large) and fetched one at a time.
+  const { screenshot: _shot, ...cols } = getTableColumns(s.feedback)
+  const items = await db(c.env).select({ ...cols, hasScreenshot: sql<number>`${s.feedback.screenshot} is not null` }).from(s.feedback).where(conds.length ? and(...conds) : undefined).orderBy(desc(s.feedback.createdAt)).limit(200)
+  return c.json({ items: items.map((i) => ({ ...i, hasScreenshot: !!i.hasScreenshot })) })
+})
+
+adminRoutes.get('/feedback/:id/screenshot', async (c) => {
+  const [r] = await db(c.env).select({ screenshot: s.feedback.screenshot }).from(s.feedback).where(eq(s.feedback.id, c.req.param('id')))
+  if (!r?.screenshot) return c.json({ error: 'No screenshot' }, 404)
+  return c.json({ screenshot: r.screenshot })
 })
 
 adminRoutes.patch('/feedback/:id', async (c) => {
-  const p = z.object({ status: z.enum(['new', 'triaged', 'in-progress', 'resolved', 'closed']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), adminNote: z.string().max(2000).nullable().optional() }).safeParse(await c.req.json().catch(() => null))
+  const p = z.object({ status: z.enum(['new', 'investigating', 'in-progress', 'fixed', 'retest', 'closed']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), adminNote: z.string().max(2000).nullable().optional() }).safeParse(await c.req.json().catch(() => null))
   if (!p.success) return c.json({ error: 'Bad request' }, 400)
   await db(c.env).update(s.feedback).set({ ...p.data, updatedAt: new Date() }).where(eq(s.feedback.id, c.req.param('id')))
   await audit(c, 'feedback.update', c.req.param('id'), p.data)
@@ -215,6 +224,37 @@ adminRoutes.patch('/feedback/:id', async (c) => {
 adminRoutes.delete('/feedback/:id', async (c) => {
   await db(c.env).delete(s.feedback).where(eq(s.feedback.id, c.req.param('id')))
   await audit(c, 'feedback.delete', c.req.param('id'))
+  return c.json({ ok: true })
+})
+
+// ── Beta notes: changelog, known issues, roadmap ─────────────────────────────
+const BetaNote = z.object({
+  kind: z.enum(['changelog', 'known-issue', 'roadmap']),
+  title: z.string().trim().min(2).max(160),
+  body: z.string().trim().max(4000).nullable().optional(),
+  version: z.string().trim().max(20).nullable().optional(),
+  status: z.enum(['planned', 'building', 'shipped', 'open', 'fixed']).nullable().optional(),
+  published: z.boolean().optional(),
+})
+adminRoutes.get('/beta-notes', async (c) => c.json({ items: await db(c.env).select().from(s.betaNote).orderBy(desc(s.betaNote.createdAt)).limit(500) }))
+adminRoutes.post('/beta-notes', async (c) => {
+  const p = BetaNote.safeParse(await c.req.json().catch(() => null))
+  if (!p.success) return c.json({ error: 'Give the note a title.' }, 400)
+  const id = uid('bn_')
+  await db(c.env).insert(s.betaNote).values({ id, ...p.data })
+  await audit(c, 'beta-note.create', id, { kind: p.data.kind, title: p.data.title })
+  return c.json({ ok: true, id })
+})
+adminRoutes.patch('/beta-notes/:id', async (c) => {
+  const p = BetaNote.partial().safeParse(await c.req.json().catch(() => null))
+  if (!p.success) return c.json({ error: 'Bad request' }, 400)
+  await db(c.env).update(s.betaNote).set({ ...p.data, updatedAt: new Date() }).where(eq(s.betaNote.id, c.req.param('id')))
+  await audit(c, 'beta-note.update', c.req.param('id'), p.data)
+  return c.json({ ok: true })
+})
+adminRoutes.delete('/beta-notes/:id', async (c) => {
+  await db(c.env).delete(s.betaNote).where(eq(s.betaNote.id, c.req.param('id')))
+  await audit(c, 'beta-note.delete', c.req.param('id'))
   return c.json({ ok: true })
 })
 
@@ -270,7 +310,7 @@ adminRoutes.get('/audit', async (c) => {
   return c.json({ items: await db(c.env).select().from(s.auditLog).orderBy(desc(s.auditLog.at)).limit(100).offset(page * 100) })
 })
 
-const TABLES = ['user', 'session', 'account', 'verification', 'rate_limit', 'installation', 'usage_daily', 'feature_flag', 'announcement', 'audit_log', 'feedback', 'feature_request', 'feature_vote', 'community_template', 'template_vote', 'synced_workbook', 'workbook_member', 'remote_room'] as const
+const TABLES = ['user', 'session', 'account', 'verification', 'rate_limit', 'installation', 'usage_daily', 'feature_flag', 'announcement', 'audit_log', 'feedback', 'feature_request', 'feature_vote', 'community_template', 'template_vote', 'synced_workbook', 'workbook_member', 'remote_room', 'beta_note', 'platform_counter'] as const
 
 adminRoutes.get('/resources', async (c) => {
   const rows = await c.env.DB.batch(TABLES.map((t) => c.env.DB.prepare(`select count(*) as n from "${t}"`)))
@@ -294,6 +334,33 @@ adminRoutes.get('/resources', async (c) => {
   })
 })
 
+/** Platform Health Centre: only what the Worker can measure itself; the rest is reported as unavailable. */
+adminRoutes.get('/health', async (c) => {
+  const t0 = Date.now()
+  let dbOk = true
+  try { await c.env.DB.prepare('select 1').first() } catch { dbOk = false }
+  const dbMs = Date.now() - t0
+  const cost = await costState(c.env)
+  const cron = await c.env.DB.prepare("select n from platform_counter where day = 'last' and key = 'cron'").first<{ n: number }>().catch(() => null)
+  const recent = await c.env.DB.prepare('select day, n from platform_counter where key = ? and day >= ? order by day').bind('writes', daysAgo(13)).all<{ day: string; n: number }>().catch(() => ({ results: [] as { day: string; n: number }[] }))
+  const env = c.env
+  return c.json({
+    checkedAt: new Date().toISOString(),
+    database: { ok: dbOk, latencyMs: dbMs },
+    costShield: { ...cost, history: recent.results },
+    lastCronRun: cron?.n ? new Date(cron.n).toISOString() : null,
+    configuration: {
+      googleSignIn: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+      githubSignIn: !!(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
+      emailDelivery: !!env.RESEND_API_KEY,
+      botCheck: !!(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY),
+      superAdminListSet: !!env.SUPER_ADMIN_EMAILS,
+      httpsOrigin: env.BETTER_AUTH_URL?.startsWith('https://') ?? false,
+    },
+    unavailable: ['Worker request count and CPU time (Cloudflare dashboard → Workers & Pages → Metrics)', 'D1 rows read per day (Cloudflare dashboard → D1 → Metrics)', 'Error rate across all visitors'],
+  })
+})
+
 /** Housekeeping: drop expired rooms, verification tokens and old usage rows. Also runs daily by cron. */
 adminRoutes.post('/maintenance', async (c) => {
   const r = await cleanup(c.env)
@@ -308,5 +375,6 @@ export async function cleanup(env: AppEnv['Bindings']) {
   const c2 = await env.DB.prepare('delete from session where expires_at < ?').bind(now).run()
   const d = await env.DB.prepare('delete from usage_daily where day < ?').bind(daysAgo(400)).run()
   const e = await env.DB.prepare('delete from audit_log where at < ?').bind(now - 730 * 86400000).run()
-  return { rooms: a.meta.changes, verifications: b.meta.changes, sessions: c2.meta.changes, usageRows: d.meta.changes, auditRows: e.meta.changes }
+  const f = await env.DB.prepare("delete from platform_counter where day <> 'last' and day < ?").bind(daysAgo(90)).run()
+  return { rooms: a.meta.changes, verifications: b.meta.changes, sessions: c2.meta.changes, usageRows: d.meta.changes, auditRows: e.meta.changes, counters: f.meta.changes }
 }

@@ -1,5 +1,5 @@
-import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowUpAZ, CheckCheck, ChevronDown, Columns3, Copy, FormInput, History, LayoutList, MonitorPlay, PanelRight, Pencil, Plus, Redo2, Rows3, Search, Sigma, Sparkles, Stethoscope, Table2, Trash2, Undo2, X, Filter } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUpAZ, CheckCheck, ChevronDown, Columns3, Copy, FormInput, History, LayoutList, MonitorPlay, PanelRight, Pencil, Plus, Rows3, Search, Sigma, Sparkles, Stethoscope, Table2, Trash2, X, Filter } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from '@/components/liquid-glass'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
@@ -10,7 +10,16 @@ import { computeSheet, formatValue } from '@/engines/formula'
 import { parseEntry } from '@/engines/command'
 import { sortSheet } from '@/services/workflows'
 import type { CellValue, Column, Row } from '@/types'
-import { Grid, type CellPos } from './Grid'
+import { Grid, selOf, type CellPos, type Sel } from './Grid'
+import { Ribbon, type DialogKind } from './Ribbon'
+import { SheetDialogs } from './SheetDialogs'
+import { ChartsPanel } from './Charts'
+import { PageSetupDialog, PrintPreview } from './PageLayout'
+import { ContextMenu, FormulaBar, QuickPrompts } from './EditorParts'
+import * as ops from './ops'
+import { duplicateSheet, moveSheet, styleKey } from '@/engines/sheetformat'
+import { downloadExport } from './ExportMenu'
+import type { CellStyle } from '@/types'
 import { ColumnEditor } from './ColumnEditor'
 import { PhotoManager } from './PhotoManager'
 import { ExportMenu } from './ExportMenu'
@@ -19,7 +28,7 @@ import { confirm } from '@/components/shared/Confirm'
 import { prompt } from '@/components/shared/Prompt'
 import { notify } from '@/components/shared/notify'
 import { Pill } from '@/components/shared/ui'
-import { colLetter, cn } from '@/utils/id'
+import { colLetter, cn, letterIndex } from '@/utils/id'
 import { resolvedTheme, useUI } from '@/store/ui'
 
 type Panel = { kind: 'column'; colId: string } | { kind: 'record'; rowId: string } | { kind: 'photo'; rowId: string; colId: string } | null
@@ -33,7 +42,15 @@ export default function Editor() {
   const theme = resolvedTheme(useUI((s) => s.theme))
   const setUI = useUI((s) => s.set)
   const [loading, setLoading] = useState(true)
-  const [active, setActive] = useState<CellPos | null>(null)
+  const [active, setActiveRaw] = useState<CellPos | null>(null)
+  const [extent, setExtent] = useState<CellPos | null>(null)
+  const setActive = useCallback((a: CellPos | null) => { setActiveRaw(a); setExtent(a) }, [])
+  const onSelect = useCallback((a: CellPos | null, e?: CellPos | null) => { setActiveRaw(a); setExtent(e === undefined ? a : e) }, [])
+  const [dialog, setDialog] = useState<DialogKind | null>(null)
+  const [painter, setPainter] = useState<CellStyle | null>(null)
+  const [showFormulas, setShowFormulas] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const formulaRef = useRef<HTMLInputElement>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [panel, setPanel] = useState<Panel>(null)
   const [query, setQuery] = useState('')
@@ -73,7 +90,7 @@ export default function Editor() {
     if (sheet) sessionStorage.setItem(`ctx:${sheet.id}`, JSON.stringify({ query, filters, sort }))
   }, [query, filters, sort, sheet?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const computed = useMemo(() => (sheet ? computeSheet(sheet) : null), [sheet])
+  const computed = useMemo(() => (sheet && wb ? computeSheet(sheet, wb) : null), [sheet, wb])
   const rows = useMemo<Row[]>(() => {
     if (!sheet || !computed) return []
     let list = sheet.rows.map((r, i) => ({ r, vals: computed.values[i] }))
@@ -96,9 +113,17 @@ export default function Editor() {
       })
     }
     let out = list.map((x) => x.r)
+    const hidden = new Set([...(sheet.hiddenRows ?? []), ...(sheet.groups ?? []).filter((g) => g.collapsed).flatMap((g) => g.rowIds)])
+    if (hidden.size) out = out.filter((r) => !hidden.has(r.id))
     if (sort) out = sortSheet({ ...sheet, rows: out }, sort.colId, sort.dir).rows
     return out
   }, [sheet, computed, query, filters, sort])
+
+  const sel: Sel | null = active ? selOf(active, extent ?? active) : null
+  const ctx: ops.Ctx | null = sheet ? { sheet, rows, sel, active } : null
+  const ctxRef = useRef(ctx)
+  ctxRef.current = ctx
+  const natural = !query.trim() && !filters.length && !sort && !(sheet?.hiddenRows?.length) && !(sheet?.groups ?? []).some((g) => g.collapsed)
 
   // Deep link to a record from search.
   useEffect(() => {
@@ -122,8 +147,20 @@ export default function Editor() {
       if (!mod) return
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
-      if (e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
+      const k = e.key.toLowerCase()
+      if (k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
+      if (k === 'y') { e.preventDefault(); redo() }
+      if (k === 'f') { e.preventDefault(); setDialog('find') }
+      if (k === 'h') { e.preventDefault(); setDialog('replace') }
+      const c = ctxRef.current
+      if (c?.sel && !e.shiftKey && !e.altKey) {
+        if (k === 'b') { e.preventDefault(); ops.toggle(c, 'bold') }
+        if (k === 'i') { e.preventDefault(); ops.toggle(c, 'italic') }
+        if (k === 'u') { e.preventDefault(); ops.toggle(c, 'underline') }
+        if (k === '5') { e.preventDefault(); ops.toggle(c, 'strike') }
+      }
+      if (c?.sel && e.shiftKey && (k === '%' || e.code === 'Digit5')) { e.preventDefault(); ops.format(c, { numFmt: '0%' }, 'Percent') }
+      if (c?.sel && e.shiftKey && (k === '$' || e.code === 'Digit4')) { e.preventDefault(); ops.format(c, { numFmt: '"₹"#,##0.00' }, 'Currency') }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -225,6 +262,16 @@ export default function Editor() {
     apply((w) => ({ ...w, sheets: rest }), 'Delete sheet')
     setSheet(rest[0].id)
   }
+  const duplicateThisSheet = () => {
+    const names = new Set(wb.sheets.map((s) => s.name.toLowerCase()))
+    let name = `${sheet.name} (copy)`, k = 2
+    while (names.has(name.toLowerCase())) name = `${sheet.name} (copy ${k++})`
+    const d = duplicateSheet(sheet, name)
+    apply((w) => { const i = w.sheets.findIndex((s) => s.id === sheet.id); const sheets = [...w.sheets]; sheets.splice(i + 1, 0, d); return { ...w, sheets } }, 'Duplicate sheet')
+    setSheet(d.id)
+  }
+  const moveThisSheet = (by: -1 | 1) => apply((w) => moveSheet(w, sheet.id, by), by < 0 ? 'Move sheet left' : 'Move sheet right')
+  const setTabColor = (c?: string) => updateSheet((s) => ({ ...s, tabColor: c }), 'Sheet tab colour')
   const rename = async () => {
     const name = await prompt({ title: 'Rename Workbook', label: 'Workbook name', value: wb.name })
     if (name) apply((w) => ({ ...w, name }), 'Rename')
@@ -249,6 +296,53 @@ export default function Editor() {
   const panelCol = panel?.kind === 'column' ? sheet.columns.find((c) => c.id === panel.colId) : null
   const panelRow = panel && panel.kind !== 'column' ? sheet.rows.find((r) => r.id === panel.rowId) : null
   const unverifiedCount = sheet.rows.filter((r) => r.unverified?.length).length
+  const addr = (r: number, c: number) => { const id = rows[r]?.id; const i = id ? sheet.rows.findIndex((x) => x.id === id) : r; return `${colLetter(c)}${i + 2}` }
+  /** Protected sheets block edits to locked cells (all cells unless unlocked). */
+  const locked = (rowId: string, colId: string) => {
+    if (!sheet.protection?.on) return false
+    if (sheet.styles?.[styleKey(rowId, colId)]?.locked === false) return false
+    notify.info('This cell is protected', 'Unprotect the sheet in Review → Protect sheet to change it.')
+    return true
+  }
+  const goTo = (text: string) => {
+    const t = text.trim()
+    const name = wb.names?.find((n) => n.name.toLowerCase() === t.toLowerCase())
+    const ref = (name ? name.ref.replace(/^.*!/, '') : t).replace(/\$/g, '').toUpperCase()
+    const m = /^([A-Z]{1,3})(\d+)(?::([A-Z]{1,3})(\d+))?$/.exec(ref)
+    if (!m) return notify.warning('Type a cell like D12, a range like A2:C9, or a name')
+    const toPos = (L: string, n: string): CellPos | null => {
+      const c = letterIndex(L); const rid = sheet.rows[Number(n) - 2]?.id
+      const r = rid ? rows.findIndex((x) => x.id === rid) : -1
+      return c >= 0 && c < sheet.columns.length && r >= 0 ? { r, c } : null
+    }
+    const a = toPos(m[1], m[2]); const b = m[3] ? toPos(m[3], m[4]) : a
+    if (!a || !b) return notify.warning('That cell is outside this sheet (or hidden by a filter)')
+    onSelect(a, b)
+  }
+  const confirmDelete = async (what: 'rows' | 'columns') => {
+    if (!ctx?.sel) return
+    const n = what === 'rows' ? sel!.r2 - sel!.r1 + 1 : sel!.c2 - sel!.c1 + 1
+    if (what === 'columns' && n >= sheet.columns.filter((c) => !c.hidden).length) return notify.info('A sheet needs at least one column')
+    if (!(await confirm({ title: `Delete ${n} ${what === 'rows' ? 'row' : 'column'}${n > 1 ? 's' : ''}?`, message: 'Formulas that pointed at them show #REF!. You can undo this.', confirmLabel: 'Delete' }))) return
+    if (what === 'rows') ops.deleteSelectedRows(ctx); else ops.deleteSelectedColumns(ctx)
+    onSelect(null)
+  }
+  const doMerge = async (center: boolean) => {
+    if (!ctx) return
+    const a = ops.areaOf(ctx)
+    if (!a) return
+    if (!natural) return notify.info('Clear the sort and filters first', 'Merged cells follow the original order of records.')
+    const lost = (await import('@/engines/sheetformat')).valuesLostByMerge(sheet, a)
+    if (lost && !(await confirm({ title: 'Merge cells?', message: `Only the top-left value is kept; ${lost} other value${lost > 1 ? 's' : ''} will be removed. You can undo this.`, confirmLabel: 'Merge' }))) return
+    ops.doMerge(ctx, center)
+  }
+  const saveCopy = async () => {
+    const { createWorkbook } = await import('@/database/repo')
+    try {
+      const copy = await createWorkbook(`${wb.name} (copy)`, structuredClone(wb.sheets), { emoji: wb.emoji, names: wb.names, cellStyles: wb.cellStyles })
+      notify.success('Copy saved', copy.name, { label: 'Open', onAction: () => nav(`/app/w/${copy.id}`) })
+    } catch (e) { notify.warning('Could not save a copy', (e as Error).message) }
+  }
 
   return (
     <div className="flex h-[calc(100dvh-64px)] flex-col md:h-[calc(100dvh-72px)]">
@@ -295,9 +389,6 @@ export default function Editor() {
       {/* Toolbar */}
       <div className="no-print flex items-center gap-2 overflow-x-auto border-b border-line px-3 py-2 no-scrollbar md:px-5">
         <GlassButtonGroup aria-label="Edit" size="md" className="bg-[#FFFAF3]/80 text-[#28090C] dark:bg-[#2f070b]/80 dark:text-[#FFF0DC]">
-          <GlassButtonGroupItem aria-label="Undo" disabled={!past.length} onClick={undo}><Undo2 /></GlassButtonGroupItem>
-          <GlassButtonGroupItem aria-label="Redo" disabled={!future.length} onClick={redo}><Redo2 /></GlassButtonGroupItem>
-          <GlassButtonGroupSeparator />
           <GlassButtonGroupItem aria-label="Add record" onClick={addRecord}><Rows3 /></GlassButtonGroupItem>
           <GlassButtonGroupItem aria-label="Add column" onClick={addColumn}><Columns3 /></GlassButtonGroupItem>
           <GlassButtonGroupSeparator />
@@ -336,25 +427,57 @@ export default function Editor() {
         </div>
       )}
 
-      {/* Formula bar */}
-      {view === 'grid' && (
-        <div className="no-print hidden items-center gap-2 border-b border-line px-4 py-1.5 text-[13px] md:flex md:px-5">
-          <span className="w-16 shrink-0 rounded-md bg-fg/5 px-2 py-1 text-center font-mono text-[12px] text-muted">{active && activeCol ? `${colLetter(active.c)}${active.r + 2}` : '—'}</span>
-          <Sigma className="size-4 shrink-0 text-gold" />
-          <input
-            key={`${active?.r}:${active?.c}:${String(rawActive)}`}
-            className="h-8 min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none disabled:opacity-60"
-            aria-label="Cell value or formula"
-            disabled={!activeRow || !activeCol || activeCol.type === 'photo'}
-            defaultValue={rawActive === null || rawActive === undefined ? '' : String(rawActive)}
-            placeholder={activeCol?.type === 'formula' ? 'Calculation column: edit it in column settings' : 'Select a cell. Start with = for a formula, e.g. =SUM(D2:D20)'}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || !activeRow || !activeCol) return
-              const t = e.currentTarget.value
-              if (activeCol.type === 'formula') updateColumn(activeCol.id, { formula: t })
-              else setCell(activeRow.id, activeCol.id, t === '' ? null : t.startsWith('=') ? t : activeCol.type === 'number' || activeCol.type === 'currency' ? (Number.isNaN(Number(t)) ? t : Number(t)) : t)
-            }}
+      {/* Ribbon + formula bar */}
+      {view === 'grid' && ctx && (
+        <div className="hidden md:block">
+          <Ribbon
+            wb={wb}
+            ctx={ctx}
+            canUndo={past.length > 0}
+            canRedo={future.length > 0}
+            undo={undo}
+            redo={redo}
+            open={setDialog}
+            painter={!!painter}
+            setPainter={(on) => setPainter(on ? ops.styleAtActive(ctx) : null)}
+            showFormulas={showFormulas}
+            setShowFormulas={setShowFormulas}
+            onExport={(k) => void downloadExport(wb, sheet, k)}
+            onSaveCopy={saveCopy}
+            onHistory={() => nav(`/app/history?w=${wb.id}`)}
+            onDoctor={() => nav(`/app/doctor?w=${wb.id}`)}
+            onPresent={() => nav(`/present/${wb.id}?sheet=${sheet.id}`)}
+            onFocus={() => setUI({ focusMode: true } as never)}
+            onConfirmDelete={confirmDelete}
+            onMerge={doMerge}
+            onPaste={() => { if (!ops.pasteInternal(ctx)) void navigator.clipboard?.readText().then((t) => t && active && onPaste(active, t.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((l) => l.split('\t')))).catch(() => notify.info('Press Ctrl+V to paste from other apps')) }}
+            onValidation={() => activeCol && setPanel({ kind: 'column', colId: activeCol.id })}
           />
+          <FormulaBar
+            key={`${sheet.id}:${active?.r}:${active?.c}:${String(rawActive)}`}
+            address={sel ? (sel.r1 === sel.r2 && sel.c1 === sel.c2 ? addr(sel.r1, sel.c1) : `${addr(sel.r1, sel.c1)}:${addr(sel.r2, sel.c2)}`) : ''}
+            initial={rawActive === null || rawActive === undefined ? '' : String(rawActive)}
+            disabled={!activeRow || !activeCol || activeCol.type === 'photo'}
+            placeholder={activeCol?.type === 'formula' ? 'Calculation column: edit it in column settings' : 'Select a cell. Start with = for a formula, e.g. =SUM(D2:D20)'}
+            sheet={sheet}
+            onGo={goTo}
+            onCommit={(t) => {
+              if (!activeRow || !activeCol) return
+              if (activeCol.type === 'formula') updateColumn(activeCol.id, { formula: t })
+              else if (!locked(activeRow.id, activeCol.id)) setCell(activeRow.id, activeCol.id, t === '' ? null : t.startsWith('=') ? t : activeCol.type === 'number' || activeCol.type === 'currency' ? (Number.isNaN(Number(t)) ? t : Number(t)) : t)
+            }}
+            inputRef={formulaRef}
+          />
+        </div>
+      )}
+      {(sheet.groups?.length ?? 0) > 0 && view === 'grid' && (
+        <div className="no-print flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-1.5 text-[12.5px] md:px-5">
+          <span className="text-muted">Groups:</span>
+          {sheet.groups!.map((g, i) => (
+            <button key={g.id} type="button" className="rounded-full border border-line px-2.5 py-0.5 hover:bg-primary/8" aria-expanded={!g.collapsed} onClick={() => updateSheet((s) => ({ ...s, groups: (s.groups ?? []).map((x) => (x.id === g.id ? { ...x, collapsed: !x.collapsed } : x)) }), g.collapsed ? 'Expand group' : 'Collapse group')}>
+              {g.collapsed ? '▸' : '▾'} Group {i + 1} · {g.rowIds.length} rows
+            </button>
+          ))}
         </div>
       )}
 
@@ -368,13 +491,29 @@ export default function Editor() {
               selected={selected}
               onToggleSelect={onToggleSelect}
               onToggleAll={onToggleAll}
+              wb={wb}
               active={active}
-              onActive={setActive}
-              onEdit={onEdit}
+              extent={extent}
+              onSelect={(a, e) => { onSelect(a, e) }}
+              onEdit={(rid, cid, v) => { if (!locked(rid, cid)) onEdit(rid, cid, v) }}
               onPaste={onPaste}
+              onClipboard={(kind, text) => {
+                if (!ctx) return false
+                if (kind === 'paste') return ops.pasteInternal(ctx, 'all', text)
+                return ops.copy(ctx, kind === 'cut', wb) !== null
+              }}
               onAddRow={addRecord}
-              onColumnClick={(colId) => setPanel({ kind: 'column', colId })}
+              onColumnSettings={(colId) => setPanel({ kind: 'column', colId })}
               onPhotoClick={(rowId, colId) => setPanel({ kind: 'photo', rowId, colId })}
+              onFill={(from, to) => ctx && ops.fill(ctx, from, to)}
+              onResizeColumn={(colId, w) => ops.setWidth([colId], w)}
+              onResizeRow={(rowId, h) => ops.setHeight([rowId], h)}
+              onAutoFit={(colId) => ops.autoFitColumns(sheet, [colId], wb)}
+              onContextMenu={(x, y) => setMenu({ x, y })}
+              onFormatPaint={painter ? () => { const c = ctxRef.current; if (c) ops.format(c, (p) => ({ ...p, ...painter, locked: p.locked }), 'Format Painter'); setPainter(null) } : undefined}
+              isLocked={locked}
+              showFormulas={showFormulas}
+              natural={natural}
               sort={sort}
               highlight={highlight}
             />
@@ -419,6 +558,28 @@ export default function Editor() {
         )}
       </div>
 
+      {view === 'grid' && <ChartsPanel sheet={sheet} wb={wb} />}
+      {ctx && (
+        <SheetDialogs
+          kind={dialog}
+          close={() => setDialog(null)}
+          wb={wb}
+          ctx={ctx}
+          onFilter={(f) => setFilters([...filters, f])}
+          onSelectCell={(rowId, colId) => { const r = rows.findIndex((x) => x.id === rowId); const c = sheet.columns.findIndex((x) => x.id === colId); if (r >= 0 && c >= 0) setActive({ r, c }) }}
+          onUseFormula={(f) => {
+            if (!activeRow || !activeCol) return notify.info('Select a cell first')
+            if (activeCol.type === 'formula') updateColumn(activeCol.id, { formula: f.replace(/^=/, '=') })
+            else if (activeCol.type === 'photo') notify.info('Choose a cell that isn’t a photo column')
+            else if (!locked(activeRow.id, activeCol.id)) setCell(activeRow.id, activeCol.id, f)
+          }}
+        />
+      )}
+      {dialog === 'page' && <PageSetupDialog wb={wb} sheet={sheet} close={() => setDialog(null)} onPreview={() => setDialog('preview')} />}
+      {dialog === 'preview' && <PrintPreview wb={wb} sheet={sheet} close={() => setDialog(null)} onSetup={() => setDialog('page')} />}
+      {(dialog === 'width' || dialog === 'height' || dialog === 'note' || dialog === 'link') && ctx && <QuickPrompts kind={dialog} ctx={ctx} close={() => setDialog(null)} />}
+      {menu && ctx && <ContextMenu x={menu.x} y={menu.y} ctx={ctx} wb={wb} close={() => setMenu(null)} open={setDialog} onDelete={confirmDelete} onMerge={doMerge} onColumn={() => activeCol && setPanel({ kind: 'column', colId: activeCol.id })} />}
+
       {/* Sheet tabs + quick add */}
       <div className="no-print border-t border-line bg-bg/80 pb-[calc(84px+var(--safe-bottom))] md:pb-0">
         <form className="flex items-center gap-2 px-3 py-2 md:px-5" onSubmit={(e) => { e.preventDefault(); quickAdd() }}>
@@ -428,8 +589,9 @@ export default function Editor() {
         </form>
         <div className="flex items-center gap-1 overflow-x-auto border-t border-line px-3 py-1.5 no-scrollbar md:px-5">
           {wb.sheets.map((s) => (
-            <button key={s.id} onClick={() => setSheet(s.id)} onDoubleClick={renameSheet} className={cn('press relative h-8 shrink-0 rounded-lg px-3 text-[13px] font-medium', s.id === sheet.id ? 'bg-primary text-primary-ink' : 'text-muted hover:bg-fg/5')}>
+            <button key={s.id} data-testid="sheet-tab" onClick={() => setSheet(s.id)} onDoubleClick={renameSheet} className={cn('press relative h-8 shrink-0 rounded-lg px-3 text-[13px] font-medium', s.id === sheet.id ? 'bg-primary text-primary-ink' : 'text-muted hover:bg-fg/5')}>
               {s.name} <span className="opacity-60">· {s.rows.length}</span>
+              {s.tabColor && <span aria-hidden className="absolute inset-x-2 bottom-0.5 h-[3px] rounded-full" style={{ background: s.tabColor }} />}
             </button>
           ))}
           <button className="btn-plain !h-8 shrink-0 !px-2" aria-label="Add sheet" onClick={addSheet}><Plus className="size-4" /></button>
@@ -437,6 +599,15 @@ export default function Editor() {
             <GlassDropdownMenuTrigger aria-label="Sheet actions" className="h-8 w-8 shrink-0 !px-0"><ChevronDown className="size-3.5" /></GlassDropdownMenuTrigger>
             <GlassDropdownMenuContent>
               <GlassDropdownMenuItem onSelect={renameSheet}><Pencil /> Rename sheet</GlassDropdownMenuItem>
+              <GlassDropdownMenuItem onSelect={duplicateThisSheet}><Copy /> Duplicate sheet</GlassDropdownMenuItem>
+              <GlassDropdownMenuItem disabled={wb.sheets[0]?.id === sheet.id} onSelect={() => moveThisSheet(-1)}><ArrowLeft /> Move left</GlassDropdownMenuItem>
+              <GlassDropdownMenuItem disabled={wb.sheets[wb.sheets.length - 1]?.id === sheet.id} onSelect={() => moveThisSheet(1)}><ArrowRight /> Move right</GlassDropdownMenuItem>
+              <GlassDropdownMenuSeparator />
+              <div className="flex items-center gap-1.5 px-2 py-1.5" role="group" aria-label="Tab colour">
+                {['#790B13', '#C9A26B', '#3D5A80', '#6B8F71', '#A83B43'].map((c) => <button key={c} type="button" aria-label={`Tab colour ${c}`} className="size-5 rounded-full ring-1 ring-line" style={{ background: c }} onClick={() => setTabColor(c)} />)}
+                <button type="button" className="text-[12px] text-muted underline" onClick={() => setTabColor(undefined)}>None</button>
+              </div>
+              <GlassDropdownMenuSeparator />
               <GlassDropdownMenuItem destructive onSelect={deleteSheet}><Trash2 /> Delete sheet</GlassDropdownMenuItem>
             </GlassDropdownMenuContent>
           </GlassDropdownMenu>

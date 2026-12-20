@@ -55,6 +55,7 @@ export async function importSpreadsheet(file: File) {
   let sheets: Sheet[]
   let warnings: string[]
   let images: Awaited<ReturnType<typeof xlsxToSheets>>['images'] = []
+  let names: Awaited<ReturnType<typeof xlsxToSheets>>['names'] = []
   if (lower.endsWith('.csv') || file.type === 'text/csv') {
     if (file.size > 30 * 1024 * 1024) throw new Error('This CSV file is larger than 30 MB.')
     const r = csvToSheet(await file.text(), file.name.replace(/\.csv$/i, ''))
@@ -65,8 +66,9 @@ export async function importSpreadsheet(file: File) {
     sheets = r.sheets
     warnings = r.warnings
     images = r.images
+    names = r.names
   }
-  const wb = await createWorkbook(file.name.replace(/\.(xlsx|xlsm|csv)$/i, ''), sheets, { importWarnings: warnings, emoji: '📥' })
+  const wb = await createWorkbook(file.name.replace(/\.(xlsx|xlsm|csv)$/i, ''), sheets, { importWarnings: warnings, emoji: '📥', ...(names.length ? { names } : {}) })
   const original = await addAttachment({ workbookId: wb.id, name: file.name, type: file.type || 'application/octet-stream', size: file.size, blob: file, kind: 'original-file' })
   for (const im of images) {
     const sheet = wb.sheets[im.sheetIndex]

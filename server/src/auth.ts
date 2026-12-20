@@ -28,11 +28,22 @@ export function createAuth(env: Env) {
   if (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) social.github = { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
   const emailOn = !!env.RESEND_API_KEY
 
-  /** Promote configured Super Admin emails, but only when the address is verified (Google/GitHub). */
+  /**
+   * Promote configured Super Admin emails only for a provider-verified identity: the account must
+   * have a Google or GitHub sign-in with that email, and no password sign-in that was set up before
+   * it (which could be someone who registered the address first, hoping it would be promoted).
+   */
   const promote = async (u: { id: string; email: string; emailVerified: boolean; role?: string | null }) => {
-    if (u.emailVerified && superAdmins(env).includes(u.email.toLowerCase()) && u.role !== 'admin') {
-      await d.update(schema.user).set({ role: 'admin' }).where(eq(schema.user.id, u.id))
+    if (!u.emailVerified || u.role === 'admin' || !superAdmins(env).includes(u.email.toLowerCase())) return
+    const accounts = await d.select({ providerId: schema.account.providerId, createdAt: schema.account.createdAt }).from(schema.account).where(eq(schema.account.userId, u.id))
+    const oauth = accounts.filter((a) => a.providerId === 'google' || a.providerId === 'github').sort((a, b) => +a.createdAt - +b.createdAt)[0]
+    if (!oauth) return
+    const earlierPassword = accounts.some((a) => a.providerId === 'credential' && +a.createdAt < +oauth.createdAt)
+    if (earlierPassword) {
+      console.warn('Super Admin promotion skipped: a password sign-in existed before the verified provider was linked')
+      return
     }
+    await d.update(schema.user).set({ role: 'admin' }).where(eq(schema.user.id, u.id))
   }
 
   return betterAuth({

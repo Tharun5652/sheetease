@@ -4,7 +4,9 @@
 
 SheetEase is a free, local-first productivity app that turns simple forms, photos, barcodes and plain sentences into real, professional Excel workbooks. It runs in the browser as an installable PWA on phones, tablets and computers. Projects stay on the device (IndexedDB). There is no subscription and no paid AI service.
 
-Version 2.0 adds a free online service on Cloudflare Workers + D1: optional accounts (Google, GitHub, email), guest mode with two active projects, opt-in sync and sharing, Phone as Excel Remote (WebRTC), community templates and voting, feedback, consented usage statistics and a Super Admin dashboard. It also adds self-hosted OCR, visual photo matching, an Excel Translator, Hindi/Kannada templates, optional on-device AI models and 29 more Excel functions.
+Version 3.0 (public beta) adds an Excel-style editor with a full ribbon (File, Home, Insert, Page Layout, Formulas, Data, Review, View), cell formatting, merges, conditional formatting, page layout that reaches both the Excel file and the PDF, 202 formula functions with dynamic arrays and other-sheet references, charts, pivot tables, Goal Seek, a Beta Programme (bug reports, ratings, changelog, known issues, roadmap), Guardian health checks with Ultra/Balanced/Lite/Offline modes, a Cost Shield that keeps the online service on free plans, and a Platform Health Centre for the Super Admin.
+
+Version 2.0 added a free online service on Cloudflare Workers + D1: optional accounts (Google, GitHub, email), guest mode with two active projects, opt-in sync and sharing, Phone as Excel Remote (WebRTC), community templates and voting, feedback, consented usage statistics and a Super Admin dashboard. It also adds self-hosted OCR, visual photo matching, an Excel Translator, Hindi/Kannada templates, optional on-device AI models and 29 more Excel functions.
 
 - Landing website: `/`
 - The app: `/app`
@@ -38,6 +40,8 @@ npm test             # unit tests for the engines (Vitest)
 npm run typecheck    # TypeScript, strict mode
 npm run lint         # oxlint (vendored Liquid Glass files are skipped)
 npm run test:e2e     # Phase 1 smoke test (BASE_URL=http://127.0.0.1:8787 to use the Worker)
+npm run test:e2e:ribbon   # Excel editor and ribbon
+npm run test:e2e:beta     # Beta Programme, Guardian, admin access
 npm run test:e2e:phase2   # accounts, guest limit, sync, phone remote, admin, community (needs the API)
 node e2e/features.mjs     # OCR, photo matching, translator, Hindi/Kannada, AI settings
 npm --prefix server test  # 70 API checks against wrangler dev
@@ -72,3 +76,13 @@ App: Transformers.js (optional on-device models), WebRTC, React 19, TypeScript (
 The Liquid Glass components in `src/components/liquid-glass/` are © 2026 Bilal Abdullah Gürşen under the MIT licence (see the `LICENSE` file in that folder). Other third-party licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Choose a licence for SheetEase's own code before publishing the repository.
 
 Microsoft Excel is a trademark of Microsoft Corporation. SheetEase is not affiliated with Microsoft.
+
+## 3.0 documents
+
+- [docs/FEATURE_CHECKLIST.md](docs/FEATURE_CHECKLIST.md) — what is done, partial or not built, with the test that proves it
+- [docs/TESTING.md](docs/TESTING.md) — test results
+- [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Cloudflare (GitHub Actions or by hand) and the optional Render static site
+- [SECURITY.md](SECURITY.md) — security review
+- [docs/BETA_TESTER_GUIDE.md](docs/BETA_TESTER_GUIDE.md)
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

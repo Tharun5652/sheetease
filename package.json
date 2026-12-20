@@ -1,7 +1,7 @@
 {
   "name": "sheetease",
   "private": true,
-  "version": "1.0.0",
+  "version": "3.0.0-beta.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,9 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "predev": "node scripts/vendor-assets.mjs",
     "prebuild": "node scripts/vendor-assets.mjs",
-    "test:e2e:phase2": "node e2e/phase2.mjs"
+    "test:e2e:phase2": "node e2e/phase2.mjs",
+    "test:e2e:ribbon": "node e2e/ribbon.mjs",
+    "test:e2e:beta": "node e2e/beta.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -39,6 +41,7 @@
     "file-saver": "^2.0.5",
     "fuse.js": "^7.5.0",
     "i18next": "^27.2.15",
+    "jsbarcode": "^3.12.3",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.94.0",
@@ -78,6 +81,6 @@
     "workbox-build": "^7.4.1",
     "workbox-window": "^7.4.1"
   },
-  "description": "SheetEase \u2014 You do the work. We handle the Excel. A free, local-first spreadsheet PWA.",
+  "description": "SheetEase — You do the work. We handle the Excel. A free, local-first spreadsheet PWA.",
   "license": "MIT"
 }

@@ -86,3 +86,28 @@ export const EVENTS = [
 ] as const
 
 export const GUEST_PROJECT_LIMIT = 2
+
+// ── Cost Shield ──────────────────────────────────────────────────────────────
+/** Default daily cap on the app's own cloud writes: well under the D1 free plan's 100,000 rows written per day. */
+const DEFAULT_DAILY_WRITES = 40_000
+
+export async function costState(env: Env) {
+  const cap = Number(env.COST_SHIELD_DAILY_WRITES) > 0 ? Number(env.COST_SHIELD_DAILY_WRITES) : DEFAULT_DAILY_WRITES
+  const row = await env.DB.prepare('select n from platform_counter where day = ? and key = ?').bind(today(), 'writes').first<{ n: number }>().catch(() => null)
+  const writes = row?.n ?? 0
+  const paused = writes >= cap
+  return { writes, cap, paused, reason: paused ? 'SheetEase paused cloud saves for the rest of today to stay inside the free plan. Your work is safe on this device and will sync tomorrow.' : undefined }
+}
+
+export async function bump(env: Env, key: string, by = 1) {
+  await env.DB.prepare('insert into platform_counter (day, key, n) values (?, ?, ?) on conflict(day, key) do update set n = n + excluded.n').bind(today(), key, by).run()
+}
+
+/** Writes that cost free-plan quota pass through here: refused when today's cap is reached, counted when they succeed. */
+export const costShield: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) || c.get('user')?.role === 'admin') return next()
+  const st = await costState(c.env)
+  if (st.paused) return c.json({ error: st.reason, costShield: true }, 503)
+  await next()
+  if (c.res.status < 400) c.executionCtx.waitUntil(bump(c.env, 'writes').catch(() => {}))
+}

@@ -44,10 +44,11 @@ export default function Feedback() {
             {kind === 'bug' ? 'What happened, and what did you expect?' : 'Your message'}
             <textarea className="field mt-1.5 !h-36 py-3" value={message} maxLength={4000} onChange={(e) => setMessage(e.target.value)} placeholder={kind === 'bug' ? 'I tapped Export on my phone and nothing downloaded…' : ''} />
           </label>
+          {kind === 'bug' && <p className="text-[13px] text-muted">For a full report with steps, severity and a screenshot, use the <a className="text-accent underline" href="/app/beta?tab=bug">Beta bug form</a>.</p>}
           {!user && <label className="block text-[14px] font-medium">Email for a reply (optional)<input className="field mt-1.5" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>}
           <p className="text-[12px] text-faint">Sent with: app version {APP_VERSION}, device type ({platformName()}){from ? `, the screen you came from` : ''}{user ? ' and your account email' : ''}. Never your workbooks or photos — don’t paste private data here.</p>
           {!user && siteKey && <Turnstile siteKey={siteKey} onToken={setToken} action="feedback" resetKey={resetKey} />}
-          <GlassActionButton size="lg" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" icon={<Send />} pendingLabel="Sending" successLabel="Sent" onAction={send}>Send</GlassActionButton>
+          <GlassActionButton size="lg" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" icon={<Send />} pendingLabel="Sending" successLabel="Sent" resetAfter={2000} onAction={send}>Send</GlassActionButton>
         </form>
       )}
     </div>

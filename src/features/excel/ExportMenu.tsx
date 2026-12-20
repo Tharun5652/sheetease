@@ -79,3 +79,14 @@ export function ExportMenu({ wb, sheet }: { wb: Workbook; sheet: Sheet }) {
     </>
   )
 }
+
+/** Exports started from the ribbon's File tab. */
+export async function downloadExport(wb: Workbook, sheet: Sheet, kind: 'xlsx' | 'pdf' | 'csv') {
+  try {
+    if (kind === 'xlsx') { await notify.promise(exportXlsx(wb, {}), { loading: 'Building Excel file…', success: 'Excel file ready' }) }
+    else if (kind === 'pdf') await notify.promise(exportPdf(wb, {}), { loading: 'Building PDF…', success: 'PDF ready' })
+    else await exportCsv(wb, sheet)
+  } catch (e) {
+    notify.error('Export failed', errorMessage(e))
+  }
+}

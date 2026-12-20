@@ -14,6 +14,9 @@ interface EditorState {
   future: Workbook[]
   dirty: boolean
   lastSnapshotAt: number
+  /** AutoSave Shield: when the open workbook last reached storage, and the last save problem. */
+  lastSavedAt: number | null
+  saveError: string | null
   load: (id: string) => Promise<Workbook | null>
   close: () => void
   setSheet: (id: string) => void
@@ -43,6 +46,8 @@ export const useEditor = create<EditorState>((set, get) => {
     future: [],
     dirty: false,
     lastSnapshotAt: 0,
+    lastSavedAt: null,
+    saveError: null,
     async load(id) {
       if (get().wb?.id === id) return get().wb
       await get().flush()
@@ -104,8 +109,20 @@ export const useEditor = create<EditorState>((set, get) => {
       clearTimeout(saveTimer)
       const { wb, dirty } = get()
       if (wb && dirty) {
-        await saveWorkbook(wb)
-        set({ dirty: false })
+        try {
+          await saveWorkbook(wb)
+          // Only clear the flag if nothing changed while saving.
+          set({ dirty: get().wb !== wb, lastSavedAt: Date.now(), saveError: null })
+          if (get().dirty) schedule()
+        } catch (e) {
+          // AutoSave Shield: keep the changes in memory, tell the user once, and try again.
+          const msg = (e as Error)?.name === 'QuotaExceededError' ? 'This device is out of storage space.' : (e as Error)?.message || 'Saving failed.'
+          const first = !get().saveError
+          set({ saveError: msg })
+          clearTimeout(saveTimer)
+          saveTimer = setTimeout(() => void get().flush(), 3000)
+          if (first) void import('@/components/shared/notify').then(({ notify }) => notify.error('Your latest changes are not saved yet', `${msg} SheetEase keeps them open and will keep trying. Export a copy if this continues.`))
+        }
       }
     },
   }
