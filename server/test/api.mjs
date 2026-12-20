@@ -42,7 +42,7 @@ ok('sign out ends session', r.status === 401)
 r = await A.json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'wrong-password-xx' })
 ok('wrong password rejected', r.status === 401 || r.status === 400)
 r = await A.json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'a-strong-passphrase-1' })
-ok('sign in with email', r.status === 200)
+ok('sign in with email', r.status === 200, `${r.status} ${JSON.stringify(r.body).slice(0, 120)}`)
 r = await B.json('/api/auth/sign-up/email', 'POST', { email: emailB, password: 'another-good-pass-2', name: 'Bala' })
 ok('second user signs up', r.status === 200)
 r = await G.f('/api/me')
@@ -277,14 +277,16 @@ if (cfg.auth.google && cfg.auth.github) {
 }
 
 // ── Brute-force protection ──
+// Per-account lockout: attempts from many different addresses against one account still stop.
+// Locally the address is simulated; Cloudflare refuses a client-set cf-connecting-ip, and the
+// live check relies on the test machine's changing addresses.
+const target = `lockout${stamp}@test.local`
+let lockedAt = 0; const seen = []
+for (let i = 1; i <= 14 && !lockedAt; i++) { const x = await client().json('/api/auth/sign-in/email', 'POST', { email: target, password: 'guess-' + i + '-xxxxx' }, (BASE.startsWith('http://') ? { 'cf-connecting-ip': `203.0.113.${i}` } : {})); seen.push(x.status); if (x.status === 429 && /this account/.test(x.body?.message ?? '')) lockedAt = i }
+ok('account locks after 10 failed sign-ins from different addresses', lockedAt === 11, `locked at ${lockedAt}; statuses ${seen.join(',')}`)
 let limited = false
 for (let i = 0; i < 12 && !limited; i++) { const x = await client().json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'guess-' + i + '-xxxxx' }); if (x.status === 429) limited = true }
 ok('repeated failed sign-ins are rate limited', limited)
-// Per-account lockout: attempts from many different addresses against one account still stop.
-const target = `lockout${stamp}@test.local`
-let lockedAt = 0
-for (let i = 1; i <= 14 && !lockedAt; i++) { const x = await client().json('/api/auth/sign-in/email', 'POST', { email: target, password: 'guess-' + i + '-xxxxx' }, { 'cf-connecting-ip': `203.0.113.${i}` }); if (x.status === 429 && /this account/.test(x.body?.message ?? '')) lockedAt = i }
-ok('account locks after 10 failed sign-ins from different addresses', lockedAt === 11, `locked at ${lockedAt}`)
 sql('delete from rate_limit')
 
 console.log(`\n${passed} passed, ${failed} failed`)

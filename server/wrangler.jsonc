@@ -25,7 +25,9 @@
   // Production address. Local `wrangler dev` overrides it from .dev.vars (BETTER_AUTH_URL=http://localhost:8787).
   "vars": {
     "BETTER_AUTH_URL": "https://sheetease.sheetease.workers.dev",
-    "TRUSTED_ORIGINS": "https://sheetease.onrender.com"
+    // Add the Render address here (comma-separated) once the Render site exists. Only list
+    // addresses you control: a trusted origin may send signed-in requests.
+    "TRUSTED_ORIGINS": ""
   },
   // Daily housekeeping (expired pairing rooms, sessions, old usage rows).
   "triggers": { "crons": ["17 3 * * *"] },

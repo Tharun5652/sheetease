@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   // Lets two pages on one machine find each other without mDNS (real phones use mDNS/STUN).
   args: ['--disable-features=WebRtcHideLocalIpsWithMdns'],
 })
-const sql = (q) => execSync(`npx wrangler d1 execute sheetease --local --command ${JSON.stringify(q)}`, { cwd: new URL('../server/', import.meta.url), stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).toString()
+const sql = (q) => execSync(`npx wrangler d1 execute sheetease --${process.env.D1_REMOTE ? 'remote' : 'local'} --command ${JSON.stringify(q)}`, { cwd: new URL('../server/', import.meta.url), stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).toString()
 sql('delete from rate_limit')
 
 let failed = 0
