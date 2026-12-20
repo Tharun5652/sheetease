@@ -36,6 +36,7 @@ const Community = lazy(() => import('@/features/community/Community'))
 const Feedback = lazy(() => import('@/features/community/Feedback'))
 const Admin = lazy(() => import('@/features/admin/Admin'))
 const RemotePhone = lazy(() => import('@/features/remote/RemotePhone'))
+const Translator = lazy(() => import('@/features/translator/Translator'))
 
 const Fallback = () => (
   <div className="mx-auto w-full max-w-5xl space-y-4 p-8" aria-busy="true" aria-label="Loading">
@@ -79,6 +80,7 @@ const router = (__ARTIFACT__ ? createMemoryRouter : createBrowserRouter)(
         { path: 'community', element: s(<Community />) },
         { path: 'feedback', element: s(<Feedback />) },
         { path: 'admin', element: s(<Admin />) },
+        { path: 'translator', element: s(<Translator />) },
         { path: 'more', element: s(<More />) },
         { path: '*', element: <Navigate to="/app" replace /> },
       ],

@@ -284,7 +284,20 @@ export async function xlsxToSheets(file: Blob): Promise<ImportResult> {
     columns.forEach((col, ci) => {
       col.type = guessType(rawRows.map((r) => (typeof r[ci] === 'string' && isFormula(r[ci]) ? null : r[ci])), col.name)
       if (col.type === 'select') col.options = [...new Set(rawRows.map((r) => r[ci]).filter((v) => v !== null && v !== '').map(String))].slice(0, 30)
+      // Keep what the file says about the column: width, money format and drop-down lists.
+      const xc = ws.getColumn(ci + 1)
+      if (xc.width) col.width = Math.round(Math.min(480, Math.max(60, xc.width * 7)))
+      const first = ws.getCell(headerRow + 1, ci + 1)
+      const fmt = String(first.numFmt ?? '')
+      if (col.type === 'number' && /₹|Rs|INR|\$|€|£/.test(fmt)) col.type = 'currency'
+      const dv = first.dataValidation as { type?: string; formulae?: string[] } | undefined
+      if (dv?.type === 'list' && dv.formulae?.[0]?.startsWith('"')) {
+        const opts = dv.formulae[0].replace(/^"|"$/g, '').split(',').map((x) => x.trim()).filter(Boolean)
+        if (opts.length && opts.length <= 50) { col.type = 'select'; col.options = opts }
+      }
     })
+    const frozen = (ws.views?.[0] as { state?: string; xSplit?: number } | undefined)
+    const frozenColumns = frozen?.state === 'frozen' && frozen.xSplit ? Math.min(frozen.xSplit, columns.length) : undefined
     const rows = rawRows.map((vals) => {
       const cells: Record<string, CellValue> = {}
       vals.forEach((v, ci) => (cells[columns[ci].id] = v))
@@ -312,7 +325,7 @@ export async function xlsxToSheets(file: Blob): Promise<ImportResult> {
       warnings.push(`“${ws.name}”: embedded pictures could not be read.`)
     }
     if (mappedFormulaColumns && headerRow > 1) warnings.push(`“${ws.name}”: formulas were adjusted for the removed title rows.`)
-    sheets.push({ ...newSheet(ws.name.slice(0, 60), columns, rows), showTotals: false })
+    sheets.push({ ...newSheet(ws.name.slice(0, 60), columns, rows), showTotals: false, frozenColumns })
     sheetIndex++
   }
   if (!sheets.length) throw new Error('No worksheets were found in this file.')

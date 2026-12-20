@@ -9,7 +9,7 @@ const STEPS = [
   { icon: <FileSpreadsheet />, title: 'Excel is the output. Simplicity is the product.', text: 'Fill simple forms instead of tiny cells. SheetEase builds a real .xlsx file with totals, formatting and photos.' },
   { icon: <Camera />, title: 'Capture, don’t type.', text: 'Take photos, scan barcodes or read a printed list. Every value read automatically is marked until you confirm it.' },
   { icon: <Sparkles />, title: 'Say it the way you’d say it.', text: '“5 teddy bears at 499, packaging damaged” becomes a complete record. It runs on this device, with no paid AI service.' },
-  { icon: <ShieldCheck />, title: 'Your data stays with you.', text: 'No account. Records and photos are stored on this device and work offline. Make a backup any time.' },
+  { icon: <ShieldCheck />, title: 'Your data stays with you.', text: 'No account needed. Records and photos are stored on this device and work offline. Make a backup any time.' },
 ]
 
 /** Guided Beginner Mode: a short first-run introduction. */

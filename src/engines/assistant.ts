@@ -61,7 +61,7 @@ function findColumn(sheet: Sheet, words: string): Column | undefined {
   )
 }
 
-export interface Answer { text: string; table?: { label: string; value: string }[] }
+export interface Answer { text: string; table?: { label: string; value: string }[]; unknown?: boolean }
 
 export function answer(question: string, sheet: Sheet): Answer {
   const q = question.trim().replace(/\?$/, '')
@@ -138,5 +138,15 @@ export function answer(question: string, sheet: Sheet): Answer {
     const table = sheet.columns.filter((c) => c.type !== 'formula').map((c) => ({ label: c.name, value: String(sheet.rows.filter((r) => r.cells[c.id] === null || r.cells[c.id] === undefined || r.cells[c.id] === '').length) })).filter((x) => x.value !== '0')
     return table.length ? { text: 'Empty values per column:', table } : { text: 'No values are missing.' }
   }
-  return { text: 'Try: “total Total loss”, “average Unit price by Damage reason”, “how many where Damage reason is Broken”, “top 5 Product by Total loss” or “what is missing”.' }
+  return { unknown: true, text: 'Try: “total Total loss”, “average Unit price by Damage reason”, “how many where Damage reason is Broken”, “top 5 Product by Total loss” or “what is missing”.' }
+}
+
+/** A compact, private description of a sheet for the on-device model: columns and up to 40 rows. */
+export function sheetContext(sheet: Sheet, maxRows = 40): string {
+  const { values } = computeSheet(sheet)
+  const cols = sheet.columns.filter((c) => c.type !== 'photo')
+  const idx = cols.map((c) => sheet.columns.indexOf(c))
+  const esc = (v: unknown) => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
+  const lines = [cols.map((c) => esc(c.name)).join(','), ...values.slice(0, maxRows).map((r) => idx.map((i) => esc(r[i])).join(','))]
+  return `Sheet "${sheet.name}" has ${sheet.rows.length} records. Columns: ${cols.map((c) => `${c.name} (${c.type})`).join(', ')}.${sheet.rows.length > maxRows ? ` First ${maxRows} records` : ' Records'} as CSV:\n${lines.join('\n')}`
 }

@@ -73,7 +73,7 @@ function Hero() {
       </motion.div>
       <div className="mx-auto max-w-6xl text-center">
         <div className="rise-in mx-auto mb-6 inline-flex items-center gap-2 rounded-full border border-[#FFF0DC]/15 bg-[#FFF0DC]/6 py-1.5 pr-4 pl-1.5 text-[13px]">
-          <GlassBadge className="bg-[#FFF0DC] text-[#790B13]">Free</GlassBadge> No account · Works offline · Real .xlsx
+          <GlassBadge className="bg-[#FFF0DC] text-[#790B13]">Free</GlassBadge> No account needed · Works offline · Real .xlsx
         </div>
         <h1 className="font-display rise-in mx-auto max-w-4xl text-[44px] leading-[1.02] font-extrabold tracking-[-0.045em] md:text-[84px]" style={{ animationDelay: '60ms' }}>
           Excel work.<br /><span className="bg-gradient-to-r from-[#FFF0DC] via-[#E7D4BE] to-[#D4B58C] bg-clip-text text-transparent">Without the Excel work.</span>
@@ -306,7 +306,7 @@ function Compare() {
     ['Totals & tax', 'Write and copy formulas', 'Calculated for you, exported as real formulas'],
     ['Mistakes', 'Found later, by someone else', 'Excel Doctor flags them before export'],
     ['Repeating reports', 'Rebuild every day', 'One-tap recipes'],
-    ['Cost', 'Licence or subscription', 'Free, no account'],
+    ['Cost', 'Licence or subscription', 'Free, account optional'],
   ]
   return (
     <section className="bg-surface-2/50 px-5 py-24 md:py-32">
@@ -340,7 +340,7 @@ function Privacy() {
         <div className="grid gap-4 md:grid-cols-4">{items.map((x) => <div key={x.title} data-reveal className="rounded-3xl border border-[#FFF0DC]/10 bg-[#FFF0DC]/4 p-6"><span className="text-[#D4B58C] [&_svg]:size-7">{x.icon}</span><h3 className="font-display mt-4 text-[18px] font-bold">{x.title}</h3><p className="mt-2 text-[14.5px] text-[#FFF0DC]/70">{x.text}</p></div>)}</div>
         <div data-reveal className="mx-auto mt-16 max-w-3xl rounded-[28px] border border-[#D4B58C]/30 p-8 text-center">
           <p className="font-display text-[24px] font-bold md:text-[30px]">Our free-usage commitment</p>
-          <p className="mt-3 text-[16px] text-[#FFF0DC]/75">Every core feature stays free: no subscriptions, no export watermarks, no paid AI keys and no account required. SheetEase is built on open-source software and runs on the devices you already own.</p>
+          <p className="mt-3 text-[16px] text-[#FFF0DC]/75">Every core feature stays free: no subscriptions, no export watermarks, no paid AI keys and no account required (a free account is optional). SheetEase is built on open-source software and runs on the devices you already own.</p>
         </div>
       </div>
     </section>

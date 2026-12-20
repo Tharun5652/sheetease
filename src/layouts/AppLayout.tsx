@@ -288,13 +288,11 @@ export default function AppLayout() {
     window.addEventListener(GUEST_LIMIT_EVENT, onLimit)
     return () => { document.removeEventListener('visibilitychange', onFocus); window.removeEventListener(GUEST_LIMIT_EVENT, onLimit) }
   }, [refreshAccount, nav])
+  // Usage statistics are off until the person says yes. Asked with a quiet card, never a pop-up over their work.
+  const [askConsent, setAskConsent] = useState(false)
   useEffect(() => {
     if (!hasBackend || !onboarded || telemetryState().consent !== null) return
-    const t = setTimeout(async () => {
-      if (telemetryState().consent !== null) return
-      const ok = await confirm({ title: 'Help make SheetEase better?', message: 'Share anonymous usage counts, such as how many Excel files were exported today and which features are used. Never file names, records, photos or anything you type. You can turn this off any time in Account or Settings.', confirmLabel: 'Share usage counts' })
-      await setConsent(ok)
-    }, 6000)
+    const t = setTimeout(() => setAskConsent(telemetryState().consent === null), 6000)
     return () => clearTimeout(t)
   }, [hasBackend, onboarded])
   const editor = loc.pathname.startsWith('/app/w/')
@@ -321,8 +319,22 @@ export default function AppLayout() {
       <MobileNav onCreate={() => setCreate(true)} />
       <MobileSearch open={search} onClose={() => setSearch(false)} />
       <CreateSheet open={create} onClose={() => setCreate(false)} />
+      {askConsent && <ConsentCard onDone={async (ok) => { setAskConsent(false); await setConsent(ok) }} />}
       <PublishTemplateHost />
       <SyncDialogHost />
     </div>
+  )
+}
+
+function ConsentCard({ onDone }: { onDone: (ok: boolean) => void }) {
+  return (
+    <aside role="region" aria-label="Usage statistics" className="panel fixed right-4 bottom-24 z-40 max-w-sm p-4 shadow-lift md:bottom-6">
+      <p className="text-[14px] font-semibold">Help make SheetEase better?</p>
+      <p className="mt-1 text-[13px] text-muted">Share anonymous usage counts, like how many Excel files were exported today. Never file names, records, photos or anything you type. Change this any time in Account.</p>
+      <div className="mt-3 flex gap-2">
+        <button className="btn-plain bg-primary !text-primary-ink" onClick={() => onDone(true)}>Share counts</button>
+        <button className="btn-plain border border-line" onClick={() => onDone(false)}>No thanks</button>
+      </div>
+    </aside>
   )
 }

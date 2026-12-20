@@ -7,7 +7,7 @@ import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { db } from '@/database/db'
 import { createWorkbook, newSheet, logActivity } from '@/database/repo'
 import { parseEntry } from '@/engines/command'
-import { answer, sheetFromDescription, type Answer } from '@/engines/assistant'
+import { sheetContext, answer, sheetFromDescription, type Answer } from '@/engines/assistant'
 import { insightsFor } from '@/engines/insights'
 import { formatValue } from '@/engines/formula'
 import { blankRow } from '@/store/editor'
@@ -174,6 +174,15 @@ function Ask({ sheet }: { sheet: import('@/types').Sheet }) {
   const cat = sheet.columns.find((c) => c.type === 'select')
   const examples = [num && `total ${num.name}`, num && cat && `average ${num.name} by ${cat.name}`, cat && `how many where ${cat.name} is ${cat.options?.[0] ?? ''}`, 'what is missing'].filter(Boolean) as string[]
   const ask = (text: string) => { if (!text.trim()) return; setLog((l) => [{ q: text, a: answer(text, sheet) }, ...l]); setQ('') }
+  const [busyAi, setBusyAi] = useState(false)
+  const askAi = async (i: number, question: string) => {
+    setBusyAi(true)
+    try {
+      const { askLocalModel } = await import('@/services/localai')
+      const text = await askLocalModel(question, sheetContext(sheet))
+      setLog((l) => l.map((x, j) => (j === i ? { q: x.q, a: { text: text || 'The model had no answer.' } } : x)))
+    } catch (e) { notify.error('On-device AI', errorMessage(e)) } finally { setBusyAi(false) }
+  }
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div>
@@ -187,7 +196,12 @@ function Ask({ sheet }: { sheet: import('@/types').Sheet }) {
           {log.map((l, i) => (
             <div key={i} className="panel rise-in p-4">
               <p className="text-[13px] text-muted">{l.q}</p>
-              <p className="mt-1 text-[16px] font-medium">{l.a.text}</p>
+              <p className="mt-1 text-[16px] font-medium whitespace-pre-wrap">{l.a.text}</p>
+              {l.a.unknown && (
+                <button className="btn-plain mt-2 border border-line" disabled={busyAi} onClick={() => void askAi(i, l.q)}>
+                  <Sparkles className="size-4" /> {busyAi ? 'Thinking on this device…' : 'Ask the on-device AI model'}
+                </button>
+              )}
               {l.a.table && (
                 <table className="mt-3 w-full text-[14px]"><tbody className="divide-y divide-line">{l.a.table.map((r) => <tr key={r.label}><td className="py-1.5">{r.label}</td><td className="py-1.5 text-right font-medium tabular-nums">{r.value}</td></tr>)}</tbody></table>
               )}

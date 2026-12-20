@@ -10,7 +10,7 @@
     "db:migrate:local": "wrangler d1 migrations apply sheetease --local",
     "db:migrate:remote": "wrangler d1 migrations apply sheetease --remote",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "node test/api.mjs"
   },
   "dependencies": {
     "better-auth": "^1.7.31",

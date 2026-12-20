@@ -4,6 +4,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { TEMPLATES, type Template } from '@/engines/templates'
 import { createWorkbook, logActivity } from '@/database/repo'
+import { localiseSheets } from '@/engines/translator'
+import { glossaryTranslate } from '@/engines/glossary'
+import { useUI } from '@/store/ui'
+import { GuestLimitError } from '@/services/account'
+import { notify } from '@/components/shared/notify'
 import { PageHeader } from '@/components/shared/ui'
 import { FIELD_TYPES } from '@/features/excel/ColumnEditor'
 import { track } from '@/services/telemetry'
@@ -17,10 +22,16 @@ export default function Templates() {
   const [busy, setBusy] = useState<string | null>(null)
   const use = async (t: Template) => {
     setBusy(t.id)
-    const wb = await createWorkbook(t.name, t.build(), { templateId: t.id, emoji: t.emoji, description: t.description })
-    track('template_used')
-    await logActivity('Used template', t.name, wb.id)
-    nav(`/app/w/${wb.id}/form?sheet=${wb.sheets[0].id}`)
+    try {
+      // In Hindi or Kannada, headings and choices come in that language where the word list knows them.
+      const lang = useUI.getState().language
+      const sheets = lang === 'en' ? t.build() : localiseSheets(t.build(), lang)
+      const name = lang === 'en' ? t.name : glossaryTranslate(t.name, lang, 'en') ?? t.name
+      const wb = await createWorkbook(name, sheets, { templateId: t.id, emoji: t.emoji, description: t.description })
+      track('template_used')
+      await logActivity('Used template', t.name, wb.id)
+      nav(`/app/w/${wb.id}/form?sheet=${wb.sheets[0].id}`)
+    } catch (e) { if (!(e instanceof GuestLimitError)) notify.error('Could not create the workbook', (e as Error).message) } finally { setBusy(null) }
   }
   useEffect(() => {
     const id = params.get('use')

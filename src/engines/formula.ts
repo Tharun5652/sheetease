@@ -6,7 +6,7 @@ import type { CellValue, Column, Sheet } from '@/types'
 import { colLetter, letterIndex } from '@/utils/id'
 
 export type FValue = number | string | boolean | null | FValue[]
-export const ERR = { div0: '#DIV/0!', ref: '#REF!', name: '#NAME?', value: '#VALUE!', circ: '#CIRC!', na: '#N/A' } as const
+export const ERR = { div0: '#DIV/0!', ref: '#REF!', name: '#NAME?', value: '#VALUE!', circ: '#CIRC!', na: '#N/A', num: '#NUM!' } as const
 const ERRORS = new Set<string>(Object.values(ERR))
 export const isError = (v: unknown): v is string => typeof v === 'string' && ERRORS.has(v)
 
@@ -319,6 +319,93 @@ export const FUNCTIONS: Record<string, Fn> = {
   },
 }
 
+const iso = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** The common TEXT() formats: numbers (0, 0.00, #,##0, #,##0.00, 0%, ₹#,##0.00) and dates (dd, mm, mmm, mmmm, yy, yyyy). */
+function textFormat(v: FValue, fmt: string): string {
+  if (/[dmy]/i.test(fmt) && !/[#0]/.test(fmt)) {
+    const d = toDate(v)
+    return fmt.replace(/yyyy|yy|mmmm|mmm|mm|m|dd|d/gi, (t) => {
+      const k = t.toLowerCase()
+      if (k === 'yyyy') return String(d.getUTCFullYear())
+      if (k === 'yy') return String(d.getUTCFullYear()).slice(-2)
+      if (k === 'mmmm') return MONTHS_LONG[d.getUTCMonth()]
+      if (k === 'mmm') return MONTHS[d.getUTCMonth()]
+      if (k === 'mm') return String(d.getUTCMonth() + 1).padStart(2, '0')
+      if (k === 'm') return String(d.getUTCMonth() + 1)
+      if (k === 'dd') return String(d.getUTCDate()).padStart(2, '0')
+      return String(d.getUTCDate())
+    })
+  }
+  const n = toNumber(v)
+  const pct = fmt.includes('%')
+  const x = pct ? n * 100 : n
+  const dec = (/\.(0+)/.exec(fmt)?.[1].length) ?? 0
+  const grouped = fmt.includes(',')
+  const body = grouped ? x.toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : D(x).toFixed(dec)
+  const prefix = /^[^#0]*/.exec(fmt.replace(/"/g, ''))?.[0] ?? ''
+  return `${prefix}${body}${pct ? '%' : ''}`
+}
+const sorted = (a: Node[], ev: (n: Node) => FValue) => numbersIn(all(a.slice(0, 1), ev)).sort((x, y) => x - y)
+const ifsAgg = (a: Node[], ev: (n: Node) => FValue) => { const s = flat(ev(a[0])); const ok = ifsPairs(a, ev, 1); return s.filter((v, i) => ok(i) && typeof v === 'number') as number[] }
+
+Object.assign(FUNCTIONS, {
+  SUMPRODUCT: (a, ev) => {
+    const arrs = a.map((n) => flat(ev(n)))
+    const len = Math.min(...arrs.map((x) => x.length))
+    let t = D(0)
+    for (let i = 0; i < len; i++) t = t.plus(arrs.reduce<Decimal>((p, arr) => p.mul(typeof arr[i] === 'number' ? (arr[i] as number) : 0), D(1)))
+    return t.toNumber()
+  },
+  AVERAGEIFS: (a, ev) => { const h = ifsAgg(a, ev); if (!h.length) throw new Error(ERR.div0); return h.reduce((s, x) => s.plus(x), D(0)).div(h.length).toNumber() },
+  MAXIFS: (a, ev) => { const h = ifsAgg(a, ev); return h.length ? Math.max(...h) : 0 },
+  MINIFS: (a, ev) => { const h = ifsAgg(a, ev); return h.length ? Math.min(...h) : 0 },
+  IFS: (a, ev) => { for (let i = 0; i + 1 < a.length; i += 2) if (truthy(ev(a[i]))) return ev(a[i + 1]); throw new Error(ERR.na) },
+  SWITCH: (a, ev) => { const v = ev(a[0]); let i = 1; for (; i + 1 < a.length; i += 2) if (same(ev(a[i]), v)) return ev(a[i + 1]); if (i < a.length) return ev(a[i]); throw new Error(ERR.na) },
+  IFNA: (a, ev) => { try { const v = ev(a[0]); return v === ERR.na ? ev(a[1]) : v } catch (e) { if ((e as Error).message === ERR.na) return ev(a[1]); throw e } },
+  ISBLANK: (a, ev) => { const v = ev(a[0]); return v === null || v === '' },
+  ISNUMBER: (a, ev) => typeof ev(a[0]) === 'number',
+  ISTEXT: (a, ev) => { const v = ev(a[0]); return typeof v === 'string' && v !== '' && !isError(v) },
+  ISERROR: (a, ev) => { try { return isError(ev(a[0])) } catch { return true } },
+  VALUE: (a, ev) => { const t = toStr(ev(a[0])).replace(/[₹,\s]/g, ''); const n = Number(t.endsWith('%') ? t.slice(0, -1) : t); if (t === '' || Number.isNaN(n)) throw new Error(ERR.value); return t.endsWith('%') ? n / 100 : n },
+  TEXT: (a, ev) => textFormat(ev(a[0]), toStr(ev(a[1]))),
+  DATE: (a, ev) => iso(new Date(Date.UTC(toNumber(ev(a[0])), toNumber(ev(a[1])) - 1, toNumber(ev(a[2]))))),
+  EDATE: (a, ev) => { const d = toDate(ev(a[0])); const m = toNumber(ev(a[1])); const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + m, 1)); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(d.getUTCDate(), last)); return iso(t) },
+  EOMONTH: (a, ev) => { const d = toDate(ev(a[0])); return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + toNumber(ev(a[1])) + 1, 0))) },
+  WEEKDAY: (a, ev) => { const wd = toDate(ev(a[0])).getUTCDay(); const type = a[1] ? toNumber(ev(a[1])) : 1; return type === 2 ? ((wd + 6) % 7) + 1 : type === 3 ? (wd + 6) % 7 : wd + 1 },
+  NETWORKDAYS: (a, ev) => {
+    let s = toDate(ev(a[0])).getTime(), e = toDate(ev(a[1])).getTime(), sign = 1
+    if (e < s) { [s, e] = [e, s]; sign = -1 }
+    let n = 0
+    for (let t = s; t <= e; t += 86400000) { const wd = new Date(t).getUTCDay(); if (wd !== 0 && wd !== 6) n++ }
+    return n * sign
+  },
+  DATEDIF: (a, ev) => {
+    const s = toDate(ev(a[0])), e = toDate(ev(a[1])), u = toStr(ev(a[2])).toUpperCase()
+    if (e < s) throw new Error(ERR.num)
+    const months = (e.getUTCFullYear() - s.getUTCFullYear()) * 12 + e.getUTCMonth() - s.getUTCMonth() - (e.getUTCDate() < s.getUTCDate() ? 1 : 0)
+    if (u === 'D') return Math.round((e.getTime() - s.getTime()) / 86400000)
+    if (u === 'M') return months
+    if (u === 'Y') return Math.floor(months / 12)
+    throw new Error(ERR.num)
+  },
+  SUBSTITUTE: (a, ev) => { const t = toStr(ev(a[0])), f = toStr(ev(a[1])), r = toStr(ev(a[2])); if (!f) return t; if (!a[3]) return t.split(f).join(r); const n = toNumber(ev(a[3])); let i = -1; for (let k = 0; k < n; k++) { i = t.indexOf(f, i + 1); if (i < 0) return t } return t.slice(0, i) + r + t.slice(i + f.length) },
+  FIND: (a, ev) => { const i = toStr(ev(a[1])).indexOf(toStr(ev(a[0])), (a[2] ? toNumber(ev(a[2])) : 1) - 1); if (i < 0) throw new Error(ERR.value); return i + 1 },
+  SEARCH: (a, ev) => { const i = toStr(ev(a[1])).toLowerCase().indexOf(toStr(ev(a[0])).toLowerCase(), (a[2] ? toNumber(ev(a[2])) : 1) - 1); if (i < 0) throw new Error(ERR.value); return i + 1 },
+  REPT: (a, ev) => toStr(ev(a[0])).repeat(Math.max(0, Math.min(1000, toNumber(ev(a[1]))))),
+  MEDIAN: (a, ev) => { const n = numbersIn(all(a, ev)).sort((x, y) => x - y); if (!n.length) throw new Error(ERR.num); const m = Math.floor(n.length / 2); return n.length % 2 ? n[m] : D(n[m - 1]).plus(n[m]).div(2).toNumber() },
+  LARGE: (a, ev) => { const n = sorted(a, ev); const k = toNumber(ev(a[1])); if (k < 1 || k > n.length) throw new Error(ERR.num); return n[n.length - k] },
+  SMALL: (a, ev) => { const n = sorted(a, ev); const k = toNumber(ev(a[1])); if (k < 1 || k > n.length) throw new Error(ERR.num); return n[k - 1] },
+  CEILING: (a, ev) => { const n = toNumber(ev(a[0])), m = a[1] ? toNumber(ev(a[1])) : 1; return m ? D(n).div(m).ceil().mul(m).toNumber() : 0 },
+  FLOOR: (a, ev) => { const n = toNumber(ev(a[0])), m = a[1] ? toNumber(ev(a[1])) : 1; if (!m) throw new Error(ERR.div0); return D(n).div(m).floor().mul(m).toNumber() },
+  HLOOKUP: (a, ev) => {
+    const key = ev(a[0]); const vals = flat(ev(a[1])); const w = widthOf(a[1]); const row = toNumber(ev(a[2]))
+    for (let c = 0; c < w; c++) if (same(vals[c], key)) { const v = vals[(row - 1) * w + c]; if (v === undefined) throw new Error(ERR.ref); return v }
+    throw new Error(ERR.na)
+  },
+} satisfies Record<string, Fn>)
+
 export const SUPPORTED_FUNCTIONS = Object.keys(FUNCTIONS).sort()
 
 export function evaluate(node: Node, ctx: EvalContext): FValue {
@@ -490,7 +577,7 @@ export function toExcelFormula(formula: string, columns: Column[], excelRow: num
     }
     // Functions newer than Excel 2010 are stored with the _xlfn. prefix, or Excel shows #NAME?.
     if (!inStr && /[A-Z]/i.test(ch) && !/[A-Z0-9_.]/i.test(formula[i - 1] ?? '')) {
-      const m = /^(CONCAT|TEXTJOIN|XLOOKUP|DAYS)\(/i.exec(formula.slice(i))
+      const m = /^(CONCAT|TEXTJOIN|XLOOKUP|DAYS|IFS|SWITCH|MAXIFS|MINIFS|IFNA)\(/i.exec(formula.slice(i))
       if (m) { out += `_xlfn.${m[1].toUpperCase()}(`; i += m[0].length - 1; continue }
     }
     out += ch

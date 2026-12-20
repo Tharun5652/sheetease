@@ -2,7 +2,9 @@
 
 **You do the work. We handle the Excel.**
 
-SheetEase is a free, local-first productivity app that turns simple forms, photos, barcodes and plain sentences into real, professional Excel workbooks. It runs entirely in the browser as an installable PWA on phones, tablets and computers. There is no account, no server holding your data, no subscription and no paid AI service.
+SheetEase is a free, local-first productivity app that turns simple forms, photos, barcodes and plain sentences into real, professional Excel workbooks. It runs in the browser as an installable PWA on phones, tablets and computers. Projects stay on the device (IndexedDB). There is no subscription and no paid AI service.
+
+Version 2.0 adds a free online service on Cloudflare Workers + D1: optional accounts (Google, GitHub, email), guest mode with two active projects, opt-in sync and sharing, Phone as Excel Remote (WebRTC), community templates and voting, feedback, consented usage statistics and a Super Admin dashboard. It also adds self-hosted OCR, visual photo matching, an Excel Translator, Hindi/Kannada templates, optional on-device AI models and 29 more Excel functions.
 
 - Landing website: `/`
 - The app: `/app`
@@ -10,12 +12,17 @@ SheetEase is a free, local-first productivity app that turns simple forms, photo
 
 ## Quick start
 
-Requirements: Node.js 20.19+ (22 LTS recommended) and npm 10+.
+Requirements: Node.js 22 and npm 10+.
 
 ```bash
-npm install
-npm run dev          # http://localhost:5173
+npm install && npm --prefix server install
+cp server/.dev.vars.example server/.dev.vars          # local secrets (test Turnstile keys included)
+npm --prefix server run db:migrate:local               # create the local D1 tables
+npm run build && (cd server && npm run dev)            # app + API on http://127.0.0.1:8787
+# for hot reload of the app while the API runs:  npm run dev   (http://localhost:5173, /api proxied)
 ```
+
+The app also runs on its own (`npm run dev` without the API, or any static host): everything on the device works, and the account features say they need the online service.
 
 Production build and local preview:
 
@@ -30,13 +37,16 @@ Checks:
 npm test             # unit tests for the engines (Vitest)
 npm run typecheck    # TypeScript, strict mode
 npm run lint         # oxlint (vendored Liquid Glass files are skipped)
-npm run test:e2e     # browser smoke test; run `npm run preview` first
+npm run test:e2e     # Phase 1 smoke test (BASE_URL=http://127.0.0.1:8787 to use the Worker)
+npm run test:e2e:phase2   # accounts, guest limit, sync, phone remote, admin, community (needs the API)
+node e2e/features.mjs     # OCR, photo matching, translator, Hindi/Kannada, AI settings
+npm --prefix server test  # 70 API checks against wrangler dev
                      # set CHROME_PATH=/path/to/chrome or run `npx playwright install chromium`
 ```
 
 ## Deploying for free
 
-`dist/` is a static site. It ships with `_headers` (security headers, CSP frame-ancestors) and `_redirects` (SPA fallback) for **Cloudflare Pages** or **Netlify**. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Cloudflare Pages, Netlify, GitHub Pages and Vercel steps. The site must be served over HTTPS for the camera, install prompt and service worker to work.
+One Cloudflare Worker serves the app and the API, with a D1 database, on the free plan: `npm run build`, then in `server/` create the D1 database, apply `migrations/`, set secrets with `wrangler secret put`, and `npm run deploy`. Step by step: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Google, GitHub and Turnstile keys: [docs/OAUTH_SETUP.md](docs/OAUTH_SETUP.md). Variables: [.env.example](.env.example) and `server/.dev.vars.example`.
 
 ## Documentation
 
@@ -47,12 +57,15 @@ npm run test:e2e     # browser smoke test; run `npm run preview` first
 | [docs/FEATURE_CHECKLIST.md](docs/FEATURE_CHECKLIST.md) | Every feature from the brief, with its honest status |
 | [docs/TESTING.md](docs/TESTING.md) | What was tested and the results |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | What does not work yet, and why |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Free hosting options |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Cloudflare Workers + D1 deployment, free-tier limits, other static hosts |
+| [docs/OAUTH_SETUP.md](docs/OAUTH_SETUP.md) | Google and GitHub OAuth, Turnstile, Super Admin, optional email |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licences of the open-source parts |
 
 ## Tech stack
 
-React 19, TypeScript (strict), Vite, Tailwind CSS v4, Liquid Glass UI (vendored, MIT), Motion, Lucide, Zustand, React Router, Zod, TanStack Virtual, dnd-kit, Recharts, i18next, ExcelJS, decimal.js, jsPDF + AutoTable, PDF.js, Papa Parse, fflate, FileSaver, Dexie (IndexedDB), Web Crypto, Tesseract.js, Fuse.js, ZXing, QRCode, vite-plugin-pwa, Vitest and Playwright.
+Online service (`server/`): Cloudflare Workers, Hono, Cloudflare D1, Drizzle ORM, Better Auth (Google, GitHub, email; admin and captcha plugins), Cloudflare Turnstile, Zod, Wrangler.
+
+App: Transformers.js (optional on-device models), WebRTC, React 19, TypeScript (strict), Vite, Tailwind CSS v4, Liquid Glass UI (vendored, MIT), Motion, Lucide, Zustand, React Router, Zod, TanStack Virtual, dnd-kit, Recharts, i18next, ExcelJS, decimal.js, jsPDF + AutoTable, PDF.js, Papa Parse, fflate, FileSaver, Dexie (IndexedDB), Web Crypto, Tesseract.js, Fuse.js, ZXing, QRCode, vite-plugin-pwa, Vitest and Playwright.
 
 ## Licence
 

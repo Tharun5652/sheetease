@@ -29,7 +29,7 @@ Everything you create is stored **on your device**. Nothing is uploaded unless y
 
 Select a column header and open the side panel to rename it, change its type, add choices, set rules (required, no duplicates, min/max, show only if…), mark it confidential, or include it in totals.
 
-Calculation columns use column names: `=[Quantity]*[Unit price]`. The **Formula builder** writes common ones for you (multiply, add, difference, percentage, GST, discount, days between dates, low-value flag, join text, round). Supported functions: SUM, PRODUCT, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, COUNTIF, COUNTIFS, SUMIF, SUMIFS, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND, ROUNDUP, ROUNDDOWN, INT, MOD, ABS, SQRT, POWER, CONCAT, CONCATENATE, TEXTJOIN, UPPER, LOWER, PROPER, TRIM, LEN, LEFT, RIGHT, MID, TODAY, NOW, YEAR, MONTH, DAY, DAYS, MATCH, INDEX, VLOOKUP (exact match), XLOOKUP.
+Calculation columns use column names: `=[Quantity]*[Unit price]`. The **Formula builder** writes common ones for you (multiply, add, difference, percentage, GST, discount, days between dates, low-value flag, join text, round). Supported functions: SUM, PRODUCT, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, COUNTIF, COUNTIFS, SUMIF, SUMIFS, AVERAGEIF, IF, IFERROR, AND, OR, NOT, ROUND, ROUNDUP, ROUNDDOWN, INT, MOD, ABS, SQRT, POWER, CONCAT, CONCATENATE, TEXTJOIN, UPPER, LOWER, PROPER, TRIM, LEN, LEFT, RIGHT, MID, TODAY, NOW, YEAR, MONTH, DAY, DAYS, MATCH, INDEX, VLOOKUP (exact match), XLOOKUP, HLOOKUP, SUMPRODUCT, AVERAGEIFS, MAXIFS, MINIFS, IFS, SWITCH, IFNA, ISBLANK, ISNUMBER, ISTEXT, ISERROR, VALUE, TEXT, DATE, EDATE, EOMONTH, WEEKDAY, NETWORKDAYS, DATEDIF, SUBSTITUTE, FIND, SEARCH, REPT, MEDIAN, LARGE, SMALL, CEILING, FLOOR.
 
 ## 5. Exporting
 
@@ -70,3 +70,15 @@ Theme (light, dark, automatic), language (English, Hindi, Kannada for navigation
 | Arrow keys, Tab | Move between cells |
 | Delete | Clear the selected cell |
 | Esc | Close a dialog or cancel editing |
+
+## New in 2.0
+
+- **Account (optional).** Continue with Google, GitHub or email from *Account*. Guests can keep two active projects; a free account removes the limit. Your projects stay on the device either way.
+- **Sync and share.** In *Excel Files*, open a workbook's ⋯ menu → *Sync or share…*. Turn on sync, then invite people by email as *Can edit* or *Can view*. They find it under “In your account, not on this device yet”. Photos are never uploaded.
+- **Phone as Excel Remote.** On the computer: *Connected Devices* → choose a workbook → *Pair a phone*. On the phone, scan the QR code (or open `/remote` and type the code). Each record you send appears on the computer; *Undo* removes the last one.
+- **Community.** Share a workbook's structure as a template (⋯ menu → *Share as community template*), browse and vote on templates and ideas, and send feedback or bug reports.
+- **Find match.** *Scan & Capture* → *Find match*: photograph an item again to find its record.
+- **Excel Translator.** Translate a sheet's headings and text into Hindi, Kannada or English, as a copy or as side-by-side columns.
+- **Hindi and Kannada templates.** With the app language set to हिंदी or ಕನ್ನಡ, templates open with headings and choices in that language.
+- **On-device AI.** *Settings* → *On-device AI*: optional models for private voice typing, sentence translation, the assistant and photo understanding. Each downloads once, then works offline.
+- **Super Admin.** Owners listed in `SUPER_ADMIN_EMAILS` see *Super Admin* in the sidebar: users, usage, feature switches, announcements, feedback, template review, ideas, audit log and resources.

@@ -100,6 +100,8 @@ export interface Attachment {
   blob: Blob
   createdAt: number
   kind: 'photo' | 'original-file' | 'evidence'
+  /** Cached visual signature for photo matching (computed on this device). */
+  signature?: import('@/engines/imagematch').ImageSignature
 }
 
 export interface Version {

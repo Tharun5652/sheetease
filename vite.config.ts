@@ -7,13 +7,19 @@ import { fileURLToPath, URL } from 'node:url'
 // SHEETEASE_ARTIFACT=1 builds a hosted-preview variant: relative paths, in-memory routing,
 // no service worker, and downloads through the host page's download capability.
 const artifact = process.env.SHEETEASE_ARTIFACT === '1'
+// onnxruntime-web ships 15–28 MB WebAssembly files. Transformers.js loads them from jsDelivr on
+// first use of an on-device AI model (and only then), so the copies the bundler would emit are
+// dropped: they exceed Cloudflare's 25 MiB asset limit and are never requested.
+const dropOrtWasm = { name: 'drop-ort-wasm', generateBundle(_: unknown, bundle: Record<string, unknown>) { for (const k of Object.keys(bundle)) if (/ort-wasm[^/]*\.wasm$/.test(k)) delete bundle[k] } }
 const SEARCH = 'SheetEase, a free local-first spreadsheet app. Fill simple forms, type records in plain words, scan barcodes and attach photos, then export real Excel workbooks with formulas and totals. Burgundy and cream Liquid Glass design with a landing page and a workspace with sidebar, editor grid, forms, analytics and backups.'
 
 export default defineConfig({
   base: artifact ? './' : (process.env.SHEETEASE_BASE ?? '/'),
   define: { __ARTIFACT__: JSON.stringify(artifact) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  worker: { format: 'es', plugins: () => [dropOrtWasm] },
   plugins: [
+    dropOrtWasm,
     react(),
     tailwindcss(),
     artifact && {
@@ -40,8 +46,14 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // The OCR engine and language files are cached the first time they are used instead.
+        globIgnores: ['vendor/**'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/vendor\//],
+        runtimeCaching: [
+          { urlPattern: ({ url }) => url.pathname.startsWith('/vendor/'), handler: 'CacheFirst', options: { cacheName: 'sheetease-vendor', expiration: { maxEntries: 30 } } },
+        ],
       },
     }),
   ],

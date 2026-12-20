@@ -70,6 +70,20 @@ export function featureState(key: string): { allowed: boolean; reason: string | 
   return { allowed: true, reason: null }
 }
 
+/**
+ * For features that run on the device: blocked only when the Super Admin switched them off (or
+ * limited them). Offline, or without the online service, they always work.
+ */
+export function clientFeatureBlocked(key: string): string | null {
+  const s = useAccount.getState()
+  if (!s.hasBackend) return null
+  const f = s.config?.flags?.[key]
+  if (!f) return null
+  if (!f.enabled) return f.message ?? 'This feature is switched off right now.'
+  if (!f.allowed) return f.audience === 'registered' ? 'Create a free account to use this. Your projects stay on this device.' : 'Not available for your account.'
+  return null
+}
+
 export const GUEST_LIMIT_EVENT = 'sheetease:guest-limit'
 export class GuestLimitError extends Error {
   constructor(limit: number) { super(`Guests can keep ${limit} active projects. Create a free account to unlock unlimited projects — everything you made stays.`) }

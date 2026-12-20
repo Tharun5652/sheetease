@@ -11,6 +11,7 @@ import { notify } from '@/components/shared/notify'
 import { PageHeader } from '@/components/shared/ui'
 import { formatBytes } from '@/utils/id'
 import { useEditor } from '@/store/editor'
+import { LocalModels } from '@/features/ai/LocalModels'
 
 export default function Settings() {
   const ui = useUI()
@@ -53,6 +54,7 @@ export default function Settings() {
         <button className="btn-plain border border-line" onClick={() => ui.set({ onboarded: false })}>Show the welcome tour again</button>
         <button className="btn-plain border border-line" onClick={async () => { await db.memory.clear(); notify.success('Remembered values cleared') }}>Clear remembered values</button>
       </section>
+      <LocalModels />
       <section className="panel space-y-3 border-danger/30 p-5">
         <h2 className="font-semibold">Data on this device</h2>
         <p className="text-[14px] text-muted">SheetEase uses {formatBytes(usage)}. Nothing is sent anywhere unless you export, share or turn on text reading or voice.</p>

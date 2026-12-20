@@ -11,7 +11,7 @@ export async function preparePhoto(file: Blob, name = 'photo.jpg'): Promise<{ bl
   const maxSide = Math.round(1000 + q * 1400)
   let out: Blob = file
   try {
-    out = await imageCompression(file as File, { maxSizeMB: 0.25 + q * 1.5, maxWidthOrHeight: maxSide, initialQuality: Math.max(0.5, q), useWebWorker: true, fileType: 'image/jpeg' })
+    out = await imageCompression(file as File, { maxSizeMB: 0.25 + q * 1.5, maxWidthOrHeight: maxSide, initialQuality: Math.max(0.5, q), useWebWorker: true, libURL: new URL(`${import.meta.env.BASE_URL}vendor/lib/browser-image-compression.js`, location.href).href, fileType: 'image/jpeg' })
   } catch {
     // Formats the browser can't decode (some HEIC) are stored as they are.
   }

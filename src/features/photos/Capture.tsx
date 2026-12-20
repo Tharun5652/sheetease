@@ -1,16 +1,17 @@
-import { Barcode, Camera, FileScan, ImagePlus, Minus, Plus, Trash2, Check } from 'lucide-react'
+import { Barcode, Camera, FileScan, ImagePlus, Minus, Plus, Trash2, Check, ScanSearch } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { CameraSheet } from './CameraSheet'
+import { PhotoMatch } from './PhotoMatch'
 import { TextToRecords } from './TextToRecords'
 import { db } from '@/database/db'
 import { addAttachment, attachmentValue, logActivity } from '@/database/repo'
 import { preparePhoto, objectUrl } from '@/services/photos'
 import { pickFiles } from '@/services/files'
-import { recognise } from '@/services/ocr'
+import { recognise, type OcrLang } from '@/services/ocr'
 import { pdfLines } from '@/services/pdfText'
 import { blankRow } from '@/store/editor'
 import { PageHeader, Progress, Empty } from '@/components/shared/ui'
@@ -18,7 +19,7 @@ import { notify, errorMessage } from '@/components/shared/notify'
 import { uid } from '@/utils/id'
 import type { Row } from '@/types'
 
-type Mode = 'photos' | 'barcode' | 'document'
+type Mode = 'photos' | 'barcode' | 'document' | 'match'
 
 export default function Capture() {
   const [mode, setMode] = useState<Mode>('photos')
@@ -26,9 +27,9 @@ export default function Capture() {
     <div>
       <PageHeader eyebrow="Scan & Capture" title="Capture now, organise later" subtitle="Take several photos in a row, count stock by scanning barcodes, or read a printed list into rows. Everything is processed on this device." />
       <div className="mb-6">
-        <GlassTabs<Mode> aria-label="Capture mode" size="lg" value={mode} onValueChange={setMode} options={[{ value: 'photos', label: 'Photos', icon: <Camera /> }, { value: 'barcode', label: 'Barcodes', icon: <Barcode /> }, { value: 'document', label: 'Document', icon: <FileScan /> }]} />
+        <GlassTabs<Mode> aria-label="Capture mode" size="lg" value={mode} onValueChange={setMode} options={[{ value: 'photos', label: 'Photos', icon: <Camera /> }, { value: 'barcode', label: 'Barcodes', icon: <Barcode /> }, { value: 'document', label: 'Document', icon: <FileScan /> }, { value: 'match', label: 'Find match', icon: <ScanSearch /> }]} />
       </div>
-      {mode === 'photos' ? <PhotoQueue /> : mode === 'barcode' ? <BarcodeCount /> : <DocumentReader />}
+      {mode === 'photos' ? <PhotoQueue /> : mode === 'barcode' ? <BarcodeCount /> : mode === 'match' ? <PhotoMatch /> : <DocumentReader />}
     </div>
   )
 }
@@ -170,7 +171,7 @@ function DocumentReader() {
   const [camera, setCamera] = useState(false)
   const [progress, setProgress] = useState<{ p: number; s: string } | null>(null)
   const [result, setResult] = useState<{ lines: string[]; conf?: number[]; source: 'ocr' | 'import'; title: string } | null>(null)
-  const [lang, setLang] = useState<'eng' | 'hin' | 'kan' | 'eng+hin'>('eng')
+  const [lang, setLang] = useState<OcrLang>('eng')
   const read = async (file: Blob, name: string) => {
     try {
       if (file.type === 'application/pdf' || name.toLowerCase().endsWith('.pdf')) {
@@ -201,7 +202,7 @@ function DocumentReader() {
           <GlassButton size="lg" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" icon={<Camera />} iconPosition="start" onClick={() => setCamera(true)}>Photograph</GlassButton>
           <GlassButton size="lg" icon={<ImagePlus />} iconPosition="start" onClick={async () => { const [f] = await pickFiles('image/*,application/pdf'); if (f) void read(f, f.name) }}>Choose image or PDF</GlassButton>
           <select className="field !h-12 !w-auto" value={lang} onChange={(e) => setLang(e.target.value as typeof lang)} aria-label="Text language">
-            <option value="eng">English</option><option value="hin">हिंदी</option><option value="kan">ಕನ್ನಡ</option><option value="eng+hin">English + हिंदी</option>
+            <option value="eng">English</option><option value="hin">हिंदी</option><option value="kan">ಕನ್ನಡ</option><option value="eng+hin">English + हिंदी</option><option value="eng+kan">English + ಕನ್ನಡ</option>
           </select>
         </div>
       </div>
