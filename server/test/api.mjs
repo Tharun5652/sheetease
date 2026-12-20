@@ -19,7 +19,7 @@ function client() {
   }
   return { f, jar, json: (path, method, data, headers) => f(path, { method, body: JSON.stringify(data), headers }) }
 }
-const sql = (q) => execSync(`npx wrangler d1 execute sheetease --local --command ${JSON.stringify(q)}`, { stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).toString()
+const sql = (q) => execSync(`npx wrangler d1 execute sheetease --${process.env.D1_REMOTE ? 'remote' : 'local'} --command ${JSON.stringify(q)}`, { stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).toString()
 
 sql('delete from rate_limit')
 const stamp = Date.now()
@@ -278,8 +278,13 @@ if (cfg.auth.google && cfg.auth.github) {
 
 // ── Brute-force protection ──
 let limited = false
-for (let i = 0; i < 10 && !limited; i++) { const x = await client().json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'guess-' + i + '-xxxxx' }); if (x.status === 429) limited = true }
+for (let i = 0; i < 12 && !limited; i++) { const x = await client().json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'guess-' + i + '-xxxxx' }); if (x.status === 429) limited = true }
 ok('repeated failed sign-ins are rate limited', limited)
+// Per-account lockout: attempts from many different addresses against one account still stop.
+const target = `lockout${stamp}@test.local`
+let lockedAt = 0
+for (let i = 1; i <= 14 && !lockedAt; i++) { const x = await client().json('/api/auth/sign-in/email', 'POST', { email: target, password: 'guess-' + i + '-xxxxx' }, { 'cf-connecting-ip': `203.0.113.${i}` }); if (x.status === 429 && /this account/.test(x.body?.message ?? '')) lockedAt = i }
+ok('account locks after 10 failed sign-ins from different addresses', lockedAt === 11, `locked at ${lockedAt}`)
 sql('delete from rate_limit')
 
 console.log(`\n${passed} passed, ${failed} failed`)

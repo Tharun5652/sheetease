@@ -144,7 +144,7 @@ await step('an AI model that cannot be downloaded shows a clear error (no crash)
 })
 
 await step('a feature switched off by the Super Admin is blocked with their message', async () => {
-  const sql = (q) => execSync(`npx wrangler d1 execute sheetease --local --command ${JSON.stringify(q)}`, { cwd: new URL('../server/', import.meta.url), stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
+  const sql = (q) => execSync(`npx wrangler d1 execute sheetease --${process.env.D1_REMOTE ? 'remote' : 'local'} --command ${JSON.stringify(q)}`, { cwd: new URL('../server/', import.meta.url), stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
   sql("insert into feature_flag (key, enabled, audience, message) values ('translator', 0, 'everyone', 'Translator is paused for maintenance') on conflict(key) do update set enabled = 0, message = excluded.message")
   try {
     await p.goto(BASE + '/app/translator', { waitUntil: 'load' })

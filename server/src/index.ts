@@ -6,6 +6,7 @@ import { adminRoutes, cleanup } from './routes/admin'
 import { publicRoutes } from './routes/public'
 import { remoteRoutes } from './routes/remote'
 import { syncRoutes } from './routes/sync'
+import { signInWithLockout } from './lockout'
 import { type AppEnv, costShield, withSession } from './util'
 
 const app = new Hono<AppEnv>()
@@ -26,6 +27,7 @@ app.use('/api/*', withSession)
 
 for (const path of ['/api/sync/*', '/api/remote/*', '/api/feedback', '/api/telemetry', '/api/templates', '/api/templates/*', '/api/feature-requests', '/api/feature-requests/*']) app.use(path, costShield)
 
+app.post('/api/auth/sign-in/email', signInWithLockout)
 app.on(['GET', 'POST'], '/api/auth/*', (c) => c.get('auth').handler(c.req.raw))
 app.route('/api', publicRoutes)
 app.route('/api/admin', adminRoutes)

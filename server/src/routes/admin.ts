@@ -2,6 +2,7 @@ import { getTableColumns, and, desc, eq, gte, like, or, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { db } from '../auth'
+import { expiredLockoutsBefore } from '../lockout'
 import * as s from '../schema'
 import { type AppEnv, audit, costState, daysAgo, FEATURE_FLAGS, requireAdmin, uid } from '../util'
 
@@ -375,6 +376,7 @@ export async function cleanup(env: AppEnv['Bindings']) {
   const c2 = await env.DB.prepare('delete from session where expires_at < ?').bind(now).run()
   const d = await env.DB.prepare('delete from usage_daily where day < ?').bind(daysAgo(400)).run()
   const e = await env.DB.prepare('delete from audit_log where at < ?').bind(now - 730 * 86400000).run()
-  const f = await env.DB.prepare("delete from platform_counter where day <> 'last' and day < ?").bind(daysAgo(90)).run()
-  return { rooms: a.meta.changes, verifications: b.meta.changes, sessions: c2.meta.changes, usageRows: d.meta.changes, auditRows: e.meta.changes, counters: f.meta.changes }
+  const f = await env.DB.prepare("delete from platform_counter where day <> 'last' and day not like 'signin-fail:%' and day < ?").bind(daysAgo(90)).run()
+  const g = await env.DB.prepare("delete from platform_counter where day like 'signin-fail:%' and day < ?").bind(expiredLockoutsBefore(now)).run()
+  return { rooms: a.meta.changes, verifications: b.meta.changes, sessions: c2.meta.changes, usageRows: d.meta.changes, auditRows: e.meta.changes, counters: f.meta.changes + g.meta.changes }
 }
