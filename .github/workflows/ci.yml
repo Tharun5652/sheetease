@@ -25,5 +25,5 @@ jobs:
         run: |
           npx vite preview --port 4173 &
           sleep 5
-          npm run test:e2e
+          NO_API=1 npm run test:e2e
           npm run test:e2e:ribbon

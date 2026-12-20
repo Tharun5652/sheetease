@@ -63,7 +63,8 @@ mp.on('pageerror', (e) => problems.push('mobile: ' + e.message))
 await step('mobile bottom navigation', async () => { await mp.goto(BASE + '/app', { waitUntil: 'networkidle' }); await mp.getByRole('navigation', { name: 'Main' }).waitFor() })
 
 await browser.close()
-const real = problems.filter((t) => !/GL Driver|GPU stall/.test(t))
+// NO_API=1: the app is served without its online service (static preview), so failed /api calls are expected.
+const real = problems.filter((t) => !/GL Driver|GPU stall/.test(t) && !(process.env.NO_API && /Failed to load resource/.test(t)))
 if (real.length) { console.log('\nPage errors:\n' + real.join('\n')); failed++ }
 console.log(failed ? `\n${failed} problem(s)` : '\nAll smoke checks passed')
 process.exit(failed ? 1 : 0)

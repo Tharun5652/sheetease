@@ -1,7 +1,7 @@
+# App-only static copy (no accounts or sync). Manual only: GitHub Pages needs a public repository
+# on the free plan, and the main deployment is Cloudflare (deploy-cloudflare.yml).
 name: Deploy to GitHub Pages
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
