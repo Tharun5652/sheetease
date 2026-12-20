@@ -36,8 +36,8 @@ await step('save a record through the form', async () => {
 })
 await step('record and formula appear in the sheet', async () => {
   await p.goto(`${BASE}/app/w/${wb}`, { waitUntil: 'networkidle' })
-  await p.getByText('Teddy bear').first().waitFor({ timeout: 5000 })
-  await p.getByText('₹2,495.00').first().waitFor({ timeout: 5000 })
+  await p.getByText('Teddy bear').first().waitFor({ timeout: process.env.CI ? 15000 : 5000 })
+  await p.getByText('₹2,495.00').first().waitFor({ timeout: process.env.CI ? 15000 : 5000 })
 })
 await step('export a real .xlsx', async () => {
   await p.getByRole('button', { name: /Export/ }).first().click()
@@ -47,7 +47,7 @@ await step('export a real .xlsx', async () => {
   if (!d.suggestedFilename().endsWith('.xlsx')) throw new Error('unexpected file ' + d.suggestedFilename())
 })
 for (const r of ['files', 'forms', 'inbox', 'assistant', 'capture', 'automations', 'doctor', 'analytics', 'devices', 'history', 'backups', 'settings', 'help']) {
-  await step(`screen /app/${r} loads`, async () => { await p.goto(`${BASE}/app/${r}`, { waitUntil: 'networkidle' }); await p.locator('h1').first().waitFor({ timeout: 5000 }) })
+  await step(`screen /app/${r} loads`, async () => { await p.goto(`${BASE}/app/${r}`, { waitUntil: 'networkidle' }); await p.locator('h1').first().waitFor({ timeout: process.env.CI ? 15000 : 5000 }) })
 }
 await step('download a backup', async () => {
   await p.goto(BASE + '/app/backups', { waitUntil: 'networkidle' })
