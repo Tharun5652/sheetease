@@ -1,0 +1,88 @@
+import type { Context, MiddlewareHandler } from 'hono'
+import { createAuth, db } from './auth'
+import type { Env } from './env'
+import * as schema from './schema'
+
+export type SessionUser = { id: string; email: string; name: string; role?: string | null; emailVerified: boolean; banned?: boolean | null }
+export type AppEnv = { Bindings: Env; Variables: { user: SessionUser | null; auth: ReturnType<typeof createAuth> } }
+export type C = Context<AppEnv>
+
+export const uid = (prefix = '') => prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20)
+export const today = () => new Date().toISOString().slice(0, 10)
+export const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10)
+
+/** Loads the Better Auth session (if any) for every API request. */
+export const withSession: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const auth = createAuth(c.env)
+  c.set('auth', auth)
+  let user: SessionUser | null = null
+  try {
+    const s = await auth.api.getSession({ headers: c.req.raw.headers })
+    if (s?.user && !(s.user as SessionUser).banned) user = s.user as SessionUser
+  } catch { /* no session */ }
+  c.set('user', user)
+  await next()
+}
+
+export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!c.get('user')) return c.json({ error: 'Sign in to use this feature. It is free.' }, 401)
+  await next()
+}
+
+export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const u = c.get('user')
+  if (!u) return c.json({ error: 'Sign in first.' }, 401)
+  if (u.role !== 'admin') return c.json({ error: 'Super Admin access only.' }, 403)
+  await next()
+}
+
+export async function audit(c: C, action: string, target?: string, detail?: unknown) {
+  const u = c.get('user')
+  await db(c.env).insert(schema.auditLog).values({
+    id: uid('al_'),
+    actorId: u?.id ?? null,
+    actorEmail: u?.email ?? null,
+    action,
+    target: target ?? null,
+    detail: detail === undefined ? null : JSON.stringify(detail).slice(0, 4000),
+    ip: c.req.header('cf-connecting-ip') ?? null,
+  })
+}
+
+/** Verifies a Cloudflare Turnstile token. Passes when Turnstile is not configured (local development). */
+export async function turnstileOk(env: Env, token: string | undefined | null, ip?: string | null) {
+  if (!env.TURNSTILE_SECRET_KEY) return true
+  if (!token) return false
+  const form = new FormData()
+  form.append('secret', env.TURNSTILE_SECRET_KEY)
+  form.append('response', token)
+  if (ip) form.append('remoteip', ip)
+  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form })
+  const data = (await res.json().catch(() => ({}))) as { success?: boolean }
+  return data.success === true
+}
+
+/** Feature switches the Super Admin can control. Defaults apply until an admin changes one. */
+export const FEATURE_FLAGS: Record<string, { label: string; audience: 'everyone' | 'registered' | 'admins' }> = {
+  registration: { label: 'New registrations', audience: 'everyone' },
+  sync: { label: 'Cloud sync', audience: 'registered' },
+  collaboration: { label: 'Shared workbooks', audience: 'registered' },
+  remote: { label: 'Phone as Excel Remote', audience: 'registered' },
+  community: { label: 'Community templates', audience: 'everyone' },
+  voting: { label: 'Feature voting', audience: 'everyone' },
+  feedback: { label: 'Feedback and bug reports', audience: 'everyone' },
+  'ai-local': { label: 'On-device AI model', audience: 'everyone' },
+  'voice-local': { label: 'On-device voice recognition', audience: 'everyone' },
+  translator: { label: 'Excel Translator', audience: 'everyone' },
+  'photo-match': { label: 'Visual photo matching', audience: 'everyone' },
+  ocr: { label: 'Text from photos (OCR)', audience: 'everyone' },
+}
+
+/** Usage events the app may report (counts only, never content). */
+export const EVENTS = [
+  'open', 'install', 'workbook_created', 'record_added', 'import', 'export_xlsx', 'export_pdf', 'export_csv', 'print',
+  'backup', 'restore', 'ocr', 'voice', 'voice_local', 'ai_local', 'assistant', 'doctor', 'recipe_run', 'template_used',
+  'community_template_installed', 'template_published', 'remote_session', 'translate', 'photo_match', 'sync', 'feedback',
+] as const
+
+export const GUEST_PROJECT_LIMIT = 2

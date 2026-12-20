@@ -1,0 +1,222 @@
+// End-to-end API test against a running `wrangler dev` (local D1).
+//   npm run dev   (in another terminal)   then   node test/api.mjs
+import { execSync } from 'node:child_process'
+
+const BASE = process.env.API ?? 'http://127.0.0.1:8787'
+const ORIGIN = process.env.ORIGIN ?? 'http://localhost:8787'
+let passed = 0, failed = 0
+const ok = (name, cond, extra = '') => { if (cond) { passed++; console.log('PASS', name) } else { failed++; console.log('FAIL', name, extra) } }
+
+function client() {
+  const jar = new Map()
+  const f = async (path, opts = {}) => {
+    const headers = { origin: ORIGIN, ...(opts.body && typeof opts.body === 'string' ? { 'content-type': 'application/json' } : {}), ...(opts.headers ?? {}) }
+    if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
+    const res = await fetch(BASE + path, { ...opts, headers, redirect: 'manual' })
+    for (const sc of res.headers.getSetCookie?.() ?? []) { const [kv] = sc.split(';'); const i = kv.indexOf('='); const k = kv.slice(0, i), v = kv.slice(i + 1); if (v) jar.set(k, v); else jar.delete(k) }
+    let body = null; try { body = await res.json() } catch {}
+    return { status: res.status, body }
+  }
+  return { f, jar, json: (path, method, data, headers) => f(path, { method, body: JSON.stringify(data), headers }) }
+}
+const sql = (q) => execSync(`npx wrangler d1 execute sheetease --local --command ${JSON.stringify(q)}`, { stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).toString()
+
+sql('delete from rate_limit')
+const stamp = Date.now()
+const A = client(), B = client(), G = client()
+const emailA = `owner${stamp}@test.local`, emailB = `helper${stamp}@test.local`
+
+// ── Auth ──
+let r = await A.json('/api/auth/sign-up/email', 'POST', { email: emailA, password: 'short', name: 'Asha' })
+ok('weak password rejected', r.status >= 400)
+r = await A.json('/api/auth/sign-up/email', 'POST', { email: emailA, password: 'a-strong-passphrase-1', name: 'Asha', businessName: 'Asha Stores' })
+ok('sign up with email', r.status === 200 && r.body?.user?.email === emailA, JSON.stringify(r.body))
+r = await A.f('/api/me')
+ok('profile after sign up', r.status === 200 && r.body.businessName === 'Asha Stores' && r.body.role === 'user', JSON.stringify(r.body))
+r = await A.json('/api/auth/update-user', 'POST', { name: 'Asha K', language: 'kn' })
+r = await A.f('/api/me')
+ok('profile update', r.body?.name === 'Asha K' && r.body?.language === 'kn')
+r = await A.json('/api/auth/sign-out', 'POST', {})
+r = await A.f('/api/me')
+ok('sign out ends session', r.status === 401)
+r = await A.json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'wrong-password-xx' })
+ok('wrong password rejected', r.status === 401 || r.status === 400)
+r = await A.json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'a-strong-passphrase-1' })
+ok('sign in with email', r.status === 200)
+r = await B.json('/api/auth/sign-up/email', 'POST', { email: emailB, password: 'another-good-pass-2', name: 'Bala' })
+ok('second user signs up', r.status === 200)
+r = await G.f('/api/me')
+ok('guest has no profile', r.status === 401)
+
+// ── Config / guest ──
+r = await G.f('/api/config')
+ok('guest config: limit 2, sync locked', r.body.guestProjectLimit === 2 && r.body.flags.sync.allowed === false && r.body.role === 'guest')
+r = await A.f('/api/config')
+ok('registered config: sync unlocked', r.body.flags.sync.allowed === true && r.body.role === 'user')
+
+// ── Telemetry ──
+const inst = 'inst' + stamp
+r = await G.json('/api/telemetry', 'POST', { installationId: inst, platform: 'android-chrome', standalone: true, appVersion: '2.0.0', projectCount: 2, events: { export_xlsx: 3, workbook_created: 1, not_allowed_event: 5 } })
+ok('guest usage ping', r.status === 200)
+r = await G.json('/api/telemetry', 'POST', { installationId: 'x', events: {} })
+ok('bad installation id rejected', r.status === 400)
+r = await A.json('/api/telemetry', 'POST', { installationId: inst + 'a', platform: 'windows-edge', events: { export_pdf: 1 } })
+const rows = sql(`select event, count from usage_daily where installation_id = '${inst}' order by event`)
+ok('only allowed events stored', rows.includes('export_xlsx') && !rows.includes('not_allowed_event'))
+
+// ── Feedback ──
+r = await G.json('/api/feedback', 'POST', { kind: 'bug', message: 'Export button did nothing on my phone', page: '/app/files' })
+ok('guest feedback', r.status === 200)
+r = await A.json('/api/feedback', 'POST', { kind: 'idea', message: 'x' })
+ok('too-short feedback rejected', r.status === 400)
+
+// ── Community templates ──
+const def = { sheets: [{ name: 'Stock', columns: [{ name: 'Item', type: 'text', required: true }, { name: 'Qty', type: 'number' }, { name: 'Price', type: 'currency' }, { name: 'Value', type: 'formula', formula: '=[Qty]*[Price]' }] }] }
+r = await G.json('/api/templates', 'POST', { name: 'Shop stock', definition: def })
+ok('guest cannot publish template', r.status === 401)
+r = await A.json('/api/templates', 'POST', { name: 'Shop stock', description: 'Simple stock list', category: 'Retail', definition: { sheets: [{ name: 'S', columns: [{ name: 'A', type: 'text', rows: ['private'] }] }] } })
+ok('template with data rejected (structure only)', r.status === 400)
+r = await A.json('/api/templates', 'POST', { name: 'Shop stock', description: 'Simple stock list', category: 'Retail', definition: def })
+const tplId = r.body?.id
+ok('publish template (pending)', r.status === 200 && r.body.status === 'pending')
+r = await G.f('/api/templates')
+ok('pending template not listed', !r.body.items.some((t) => t.id === tplId))
+
+// ── Feature ideas ──
+r = await A.json('/api/feature-requests', 'POST', { title: 'Dark mode for printouts' })
+const ideaId = r.body?.id
+ok('suggest an idea (pending)', r.status === 200 && r.body.pending)
+
+// ── Sync and sharing ──
+const wb = { id: 'w' + stamp, name: 'Shop', sheets: [{ id: 's1', name: 'Stock', columns: [], rows: [] }] }
+r = await G.json(`/api/sync/${wb.id}`, 'PUT', { name: 'Shop', data: wb, baseVersion: 0 })
+ok('guest cannot sync', r.status === 401)
+r = await A.json(`/api/sync/${wb.id}`, 'PUT', { name: 'Shop', data: wb, baseVersion: 0 })
+ok('first sync creates version 1', r.status === 200 && r.body.version === 1)
+r = await A.json(`/api/sync/${wb.id}`, 'PUT', { name: 'Shop', data: { ...wb, n: 2 }, baseVersion: 1 })
+ok('second sync → version 2', r.body?.version === 2)
+r = await A.json(`/api/sync/${wb.id}`, 'PUT', { name: 'Shop', data: { ...wb, n: 3 }, baseVersion: 1 })
+ok('stale write gets a conflict with the server copy', r.status === 409 && r.body.version === 2 && r.body.data.n === 2)
+r = await B.f(`/api/sync/${wb.id}`)
+ok('other user cannot read before sharing', r.status === 404)
+r = await A.json(`/api/sync/${wb.id}/members`, 'POST', { email: emailB, role: 'viewer' })
+ok('share as viewer', r.status === 200 && r.body.hasAccount)
+r = await B.f('/api/sync')
+ok('shared workbook listed for the other user', r.body.shared.some((w) => w.id === wb.id && w.role === 'viewer'))
+r = await B.json(`/api/sync/${wb.id}`, 'PUT', { name: 'Shop', data: wb, baseVersion: 2 })
+ok('viewer cannot write', r.status === 403)
+await A.json(`/api/sync/${wb.id}/members`, 'POST', { email: emailB, role: 'editor' })
+r = await B.json(`/api/sync/${wb.id}`, 'PUT', { name: 'Shop', data: { ...wb, n: 9 }, baseVersion: 2 })
+ok('editor can write', r.body?.version === 3)
+r = await A.f(`/api/sync/${wb.id}/version`)
+ok('owner sees the editor change', r.body.version === 3 && r.body.updatedBy === 'Bala')
+r = await A.json(`/api/sync/big${stamp}`, 'PUT', { name: 'Big', data: { blob: 'x'.repeat(950_000) }, baseVersion: 0 })
+ok('oversized workbook refused', r.status === 413)
+
+// ── Phone remote signalling ──
+r = await G.json('/api/remote/rooms', 'POST', {})
+ok('guest cannot open a remote room', r.status === 401)
+r = await A.json('/api/remote/rooms', 'POST', {})
+const room = r.body
+ok('open a remote room', r.status === 200 && /^[A-Z0-9]{6}$/.test(room.code))
+r = await A.json(`/api/remote/rooms/${room.code}/offer`, 'PUT', { type: 'offer', sdp: 'v=0 offer' }, { 'x-room-secret': room.hostSecret })
+ok('host posts offer', r.status === 200)
+r = await G.f(`/api/remote/rooms/${room.code.toLowerCase()}`)
+ok('phone reads offer with the code', r.body?.offer?.sdp === 'v=0 offer')
+r = await G.json(`/api/remote/rooms/${room.code}/answer`, 'POST', { type: 'answer', sdp: 'v=0 answer' })
+const guestKey = r.body?.guestKey
+ok('phone answers', r.status === 200 && !!guestKey)
+r = await B.json(`/api/remote/rooms/${room.code}/answer`, 'POST', { type: 'answer', sdp: 'intruder' })
+ok('second phone refused', r.status === 409)
+await G.json(`/api/remote/rooms/${room.code}/candidates`, 'POST', [{ candidate: 'c1' }], { 'x-guest-key': guestKey })
+r = await A.f(`/api/remote/rooms/${room.code}`, { headers: { 'x-room-secret': room.hostSecret } })
+ok('host receives answer and candidates', r.body.answer?.sdp === 'v=0 answer' && r.body.candidates.length === 1)
+r = await B.json(`/api/remote/rooms/${room.code}/candidates`, 'POST', [{ candidate: 'evil' }])
+ok('stranger cannot inject candidates', r.status === 403)
+
+// ── Admin ──
+r = await A.f('/api/admin/overview')
+ok('non-admin blocked from admin', r.status === 403)
+sql(`update user set role = 'admin' where email = '${emailA}'`)
+r = await A.f('/api/admin/overview')
+ok('admin overview', r.status === 200 && r.body.counts.users >= 2 && r.body.counts.dau >= 1 && r.body.usage30d.some((u) => u.event === 'export_xlsx'), JSON.stringify(r.body?.counts))
+r = await A.f('/api/admin/timeseries?days=7')
+ok('admin time series', r.body.series.length === 7 && r.body.series.at(-1).active >= 1)
+r = await A.f(`/api/admin/users?q=${encodeURIComponent('helper' + stamp)}`)
+const userB = r.body.items[0]
+ok('find user', r.body.total === 1 && userB.email === emailB)
+r = await A.json(`/api/admin/users/${userB.id}/suspend`, 'POST', { reason: 'Spam reports', days: 7 })
+ok('suspend user', r.status === 200)
+r = await B.f('/api/me')
+ok('suspended user signed out', r.status === 401)
+r = await B.json('/api/auth/sign-in/email', 'POST', { email: emailB, password: 'another-good-pass-2' })
+ok('suspended user cannot sign in', r.status >= 400, String(r.status))
+r = await A.json(`/api/admin/users/${userB.id}/reactivate`, 'POST', {})
+r = await B.json('/api/auth/sign-in/email', 'POST', { email: emailB, password: 'another-good-pass-2' })
+ok('reactivated user can sign in', r.status === 200)
+r = await A.json(`/api/admin/templates/${tplId}/review`, 'POST', { status: 'approved' })
+r = await G.f('/api/templates')
+ok('approved template listed', r.body.items.some((t) => t.id === tplId && t.definition.sheets[0].columns.length === 4))
+r = await B.json(`/api/templates/${tplId}/vote`, 'POST', {})
+ok('vote on template', r.body.voted === true && r.body.votes === 1)
+r = await A.json(`/api/admin/feature-requests/${ideaId}`, 'PATCH', { status: 'open' })
+r = await B.json(`/api/feature-requests/${ideaId}/vote`, 'POST', {})
+ok('vote on idea', r.body.votes === 1)
+r = await B.json(`/api/feature-requests/${ideaId}/vote`, 'POST', {})
+ok('un-vote on idea', r.body.votes === 0 && r.body.voted === false)
+r = await A.f('/api/admin/feedback?status=open')
+const fb = r.body.items.find((x) => x.message.startsWith('Export button'))
+ok('feedback inbox', !!fb)
+r = await A.json(`/api/admin/feedback/${fb.id}`, 'PATCH', { status: 'resolved', adminNote: 'Fixed in 2.0.1' })
+ok('update feedback', r.status === 200)
+r = await A.json('/api/admin/announcements', 'POST', { title: 'Welcome', body: 'Phase 2 is live', tone: 'success' })
+r = await G.f('/api/config')
+ok('announcement reaches guests', r.body.announcements.some((a) => a.title === 'Welcome'))
+r = await A.json('/api/admin/flags/sync', 'PUT', { enabled: false, audience: 'registered', message: 'Sync is paused for maintenance' })
+r = await B.f('/api/sync')
+ok('feature switch blocks sync', r.status === 403 && r.body.error.includes('maintenance'))
+await A.json('/api/admin/flags/sync', 'PUT', { enabled: true, audience: 'registered' })
+r = await A.json('/api/admin/flags/registration', 'PUT', { enabled: false, audience: 'everyone', message: 'Registrations paused' })
+r = await client().json('/api/auth/sign-up/email', 'POST', { email: `late${stamp}@test.local`, password: 'late-user-pass-3', name: 'Late' })
+ok('registration switch blocks sign-up', r.status >= 400 && JSON.stringify(r.body).includes('paused'), JSON.stringify(r.body))
+await A.json('/api/admin/flags/registration', 'PUT', { enabled: true, audience: 'everyone' })
+r = await A.f('/api/admin/audit')
+ok('audit log records admin actions', ['user.suspend', 'user.reactivate', 'flag.update', 'template.review'].every((a) => r.body.items.some((x) => x.action === a)))
+r = await A.f('/api/admin/resources')
+ok('resource monitor', r.body.database.tables.length > 10 && r.body.freeTier.d1RowsWrittenPerDay === 100000)
+r = await A.json('/api/admin/maintenance', 'POST', {})
+ok('maintenance cleanup', r.status === 200)
+r = await G.json('/api/admin/flags/sync', 'PUT', { enabled: false, audience: 'everyone' })
+ok('guest blocked from admin writes', r.status === 401)
+r = await A.f('/api/me/export')
+ok('download my data', r.body.profile.email === emailA && r.body.syncedWorkbooks.length >= 1)
+r = await fetch(BASE + '/api/feedback', { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'bug', message: 'cross site test' }) })
+ok('cross-site write blocked', r.status === 403)
+
+// ── Account deletion ──
+r = await B.json('/api/auth/delete-user', 'POST', { password: 'another-good-pass-2' })
+ok('delete account', r.status === 200, JSON.stringify(r.body))
+r = await B.json('/api/auth/sign-in/email', 'POST', { email: emailB, password: 'another-good-pass-2' })
+ok('deleted account cannot sign in', r.status >= 400)
+const left = sql(`select count(*) as n from workbook_member where email = '${emailB}'`)
+ok('deleted user removed from shared workbooks', /"n": 0/.test(left))
+
+// ── OAuth wiring (needs GOOGLE_/GITHUB_ client ids in .dev.vars; real sign-in needs real credentials) ──
+const cfg = (await G.f('/api/config')).body
+if (cfg.auth.google && cfg.auth.github) {
+  r = await G.json('/api/auth/sign-in/social', 'POST', { provider: 'google', callbackURL: '/app' })
+  ok('Continue with Google builds the consent URL', r.status === 200 && r.body.url.startsWith('https://accounts.google.com/') && r.body.url.includes(encodeURIComponent('/api/auth/callback/google')))
+  r = await G.json('/api/auth/sign-in/social', 'POST', { provider: 'github', callbackURL: '/app' })
+  ok('Continue with GitHub builds the consent URL', r.status === 200 && r.body.url.startsWith('https://github.com/login/oauth/authorize') && r.body.url.includes('state='))
+  r = await G.f('/api/auth/callback/google?code=fake&state=forged')
+  ok('forged OAuth callback refused', r.status >= 300 && r.status < 500 && !G.jar.has('sheetease.session_token'))
+}
+
+// ── Brute-force protection ──
+let limited = false
+for (let i = 0; i < 10 && !limited; i++) { const x = await client().json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'guess-' + i + '-xxxxx' }); if (x.status === 429) limited = true }
+ok('repeated failed sign-ins are rate limited', limited)
+sql('delete from rate_limit')
+
+console.log(`\n${passed} passed, ${failed} failed`)
+process.exit(failed ? 1 : 0)

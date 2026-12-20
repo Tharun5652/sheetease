@@ -1,0 +1,18 @@
+# Copy to .dev.vars for `wrangler dev`. For production use `npx wrangler secret put NAME`.
+BETTER_AUTH_SECRET=replace-with-32+-random-characters
+# Google OAuth (https://console.cloud.google.com/apis/credentials)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# GitHub OAuth (https://github.com/settings/developers)
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+# Cloudflare Turnstile. These are Cloudflare's public TEST keys (always pass) — replace in production.
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+# Comma-separated emails that become Super Admins after signing in with Google or GitHub.
+SUPER_ADMIN_EMAILS=
+# Optional, free tier: password-reset and verification emails through Resend.
+RESEND_API_KEY=
+EMAIL_FROM=SheetEase <noreply@your-domain.example>
+# Local development: the Vite dev server origin.
+TRUSTED_ORIGINS=http://localhost:5173
