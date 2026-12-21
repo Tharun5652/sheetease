@@ -47,6 +47,33 @@ publicRoutes.get('/config', async (c) => {
   })
 })
 
+// ── Owner set-up: the first Super Admin ─────────────────────────────────────
+// Until a Super Admin exists, a signed-in user can ask for a one-time set-up code. The code does
+// nothing by itself: the person who runs the server confirms it (npm run admin:claim -- CODE in
+// server/), which promotes exactly that account. So the role is tied to an account the owner
+// controls, never to an unverified email address. Once a Super Admin exists this closes for good,
+// and further admins are made from the admin panel.
+const CLAIM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const CLAIM_TTL_MS = 30 * 60_000
+async function adminExists(env: AppEnv['Bindings']) {
+  const r = await env.DB.prepare("select 1 as x from user where role = 'admin' limit 1").first<{ x: number }>()
+  return !!r
+}
+publicRoutes.get('/admin-setup', async (c) => c.json({ open: !(await adminExists(c.env)) }))
+publicRoutes.post('/admin-setup/code', requireUser, async (c) => {
+  const u = c.get('user')!
+  if (u.role === 'admin') return c.json({ error: 'You are already a Super Admin.' }, 400)
+  if (await adminExists(c.env)) return c.json({ error: 'A Super Admin already exists. Ask them to make you an admin from the admin panel.' }, 403)
+  const bytes = crypto.getRandomValues(new Uint8Array(10))
+  const raw = Array.from(bytes, (b) => CLAIM_ALPHABET[b % CLAIM_ALPHABET.length]).join('')
+  const code = `${raw.slice(0, 5)}-${raw.slice(5)}`
+  const identifier = `admin-claim:${u.id}`
+  const expiresAt = new Date(Date.now() + CLAIM_TTL_MS)
+  await db(c.env).delete(s.verification).where(eq(s.verification.identifier, identifier))
+  await db(c.env).insert(s.verification).values({ id: uid('vc_'), identifier, value: code, expiresAt })
+  return c.json({ code, expiresAt: expiresAt.toISOString() })
+})
+
 // ── Opt-in usage statistics ──────────────────────────────────────────────────
 const Ping = z.object({
   installationId: z.string().regex(/^[a-zA-Z0-9_-]{8,64}$/),

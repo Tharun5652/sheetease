@@ -15,7 +15,8 @@
     "prebuild": "node scripts/vendor-assets.mjs",
     "test:e2e:phase2": "node e2e/phase2.mjs",
     "test:e2e:ribbon": "node e2e/ribbon.mjs",
-    "test:e2e:beta": "node e2e/beta.mjs"
+    "test:e2e:beta": "node e2e/beta.mjs",
+    "test:e2e:admin": "node e2e/admin.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

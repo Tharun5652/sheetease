@@ -1,8 +1,8 @@
 // Super Admin dashboard. Everything here reads and writes through /api/admin/*, which checks the
 // admin role on the server for every request; hiding this screen is not the security boundary.
-import { HeartPulse, CheckCircle2, HelpCircle, FlaskConical, Star, Image as ImageIcon, Plus, Activity, AlertTriangle, Ban, Database, Flag, LogOut, Megaphone, MessageSquareWarning, RefreshCw, ScrollText, Search, ShieldCheck, Trash2, Users, Wrench } from 'lucide-react'
+import { Copy, KeyRound, LogIn, HeartPulse, CheckCircle2, HelpCircle, FlaskConical, Star, Image as ImageIcon, Plus, Activity, AlertTriangle, Ban, Database, Flag, LogOut, Megaphone, MessageSquareWarning, RefreshCw, ScrollText, Search, ShieldCheck, Trash2, Users, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Navigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
@@ -45,11 +45,55 @@ function useLoad<T>(path: string) {
 
 const when = (v: string | number | null | undefined) => (v ? timeAgo(typeof v === 'number' ? v : Date.parse(v)) : '—')
 
+/** What a visitor who isn't a Super Admin sees at /app/admin: how to sign in, and the one-time
+ *  owner set-up while no Super Admin exists yet. Nothing here grants access by itself. */
+function AdminGate({ signedIn }: { signedIn: boolean }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState<boolean | null>(null)
+  const [claim, setClaim] = useState<{ code: string; expiresAt: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { api<{ open: boolean }>('/admin-setup').then((r) => setOpen(r.open), () => setOpen(false)) }, [])
+  const getCode = async () => {
+    setBusy(true)
+    try { setClaim(await apiSend<{ code: string; expiresAt: string }>('/admin-setup/code', 'POST')) } catch (e) { notify.error((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="space-y-6" data-testid="admin-gate">
+      <PageHeader eyebrow="Super Admin" title="SheetEase control room" subtitle="Only Super Admin accounts can open this area. Every admin action is also checked on the server." />
+      {!signedIn ? (
+        <Empty icon={<LogIn />} title="Sign in with your Super Admin account" action={<GlassButton size="md" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" icon={<LogIn />} onClick={() => navigate('/app/account')}>Sign in</GlassButton>}>
+          Sign in first. If your account is a Super Admin, the control room opens here straight away.
+        </Empty>
+      ) : (
+        <Empty icon={<ShieldCheck />} title="This account isn’t a Super Admin">
+          You’re signed in, but this account doesn’t have admin access. If you need it, ask an existing Super Admin to make you an admin from the Users section.
+        </Empty>
+      )}
+      {signedIn && open && (
+        <section className="panel space-y-3 p-5" aria-labelledby="owner-setup">
+          <div className="flex items-center gap-2"><KeyRound className="size-5 text-primary" /><h2 id="owner-setup" className="font-display text-lg font-semibold">Owner set-up</h2><Pill tone="warn">No Super Admin yet</Pill></div>
+          <p className="text-[14px] text-muted">If you own this SheetEase server, get a one-time set-up code and give it to the person who runs the server. Once they confirm it, this account becomes the Super Admin. The code does nothing by itself, it expires in 30 minutes, and this option closes for good once a Super Admin exists.</p>
+          {claim ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <code data-testid="admin-claim-code" className="rounded-xl bg-primary/10 px-4 py-2 font-mono text-xl font-semibold tracking-[0.2em] text-primary">{claim.code}</code>
+              <button className="btn-plain border border-line !h-9" onClick={() => navigator.clipboard.writeText(claim.code).then(() => notify.success('Code copied'), () => notify.error('Couldn’t copy. Select the code instead.'))}><Copy className="size-4" /> Copy</button>
+              <span className="text-[13px] text-muted">Valid until {new Date(claim.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            </div>
+          ) : (
+            <GlassButton size="md" icon={<KeyRound />} disabled={busy} onClick={getCode}>{busy ? 'Getting a code…' : 'Get a set-up code'}</GlassButton>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
 export default function Admin() {
   const user = useAccount((s) => s.user)
   const status = useAccount((s) => s.status)
   const [tab, setTab] = useState<Tab>('overview')
-  if (status !== 'loading' && user?.role !== 'admin') return <Navigate to="/app/account" replace />
+  if (status === 'loading') return <div className="space-y-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40" /></div>
+  if (user?.role !== 'admin') return <AdminGate signedIn={!!user} />
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Super Admin" title="SheetEase control room" subtitle="Accounts, usage and settings for everyone. Private workbooks never reach this screen." />

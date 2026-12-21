@@ -86,6 +86,12 @@ cd server && npm run deploy
 
 Open the URL Wrangler prints. Sign in with Google or GitHub using an email from `SUPER_ADMIN_EMAILS`; the **Super Admin** item appears in the sidebar.
 
+**Without Google/GitHub yet (owner set-up code).** While no Super Admin exists, a signed-in account can open
+`/app/admin` and press **Get a set-up code**. The code does nothing by itself. Whoever runs the server confirms
+it from `server/` with `npm run admin:claim -- ABCDE-FGHJK` (wrangler signed in to the account), which makes
+exactly that account the Super Admin and writes an audit-log entry. Codes expire after 30 minutes, and the
+option closes for good once a Super Admin exists; further admins are made from the admin panel.
+
 ## 6. Custom domain (optional, free)
 
 Cloudflare dashboard → Workers & Pages → `sheetease` → Settings → Domains & Routes → Add custom domain. Then update `BETTER_AUTH_URL` and both OAuth callback URLs to the new domain and deploy again.

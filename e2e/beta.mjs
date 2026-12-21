@@ -76,9 +76,9 @@ await step('Lite mode removes heavy effects; Offline mode stops network use', as
   await p.getByRole('radiogroup', { name: 'Performance mode' }).getByRole('radio', { name: 'Automatic' }).click()
   await p.locator('[data-shield="connection"][data-status="ok"]').waitFor({ timeout: 15000 })
 })
-await step('guests are sent away from the admin screen', async () => {
+await step('guests see the Super Admin sign-in screen, not admin data', async () => {
   await p.goto(BASE + '/app/admin', { waitUntil: 'load' })
-  await p.waitForURL(/\/app\/account/, { timeout: 15000 })
+  await p.getByText('Sign in with your Super Admin account').waitFor({ timeout: 15000 })
   const r = await p.evaluate(async () => (await fetch('/api/admin/health')).status)
   if (r !== 401) throw new Error('admin API answered ' + r)
 })
