@@ -13,7 +13,7 @@ import { confirm } from '@/components/shared/Confirm'
 import { notify } from '@/components/shared/notify'
 import { prompt } from '@/components/shared/Prompt'
 import { Empty, PageHeader, Pill, Skeleton, Stat } from '@/components/shared/ui'
-import { api, apiSend, setReauthHandler } from '@/services/api'
+import { api, ApiError, apiSend, setReauthHandler } from '@/services/api'
 import { passwordSignIn, useAccount } from '@/services/account'
 import { resolvedTheme, useUI } from '@/store/ui'
 import { cn, formatBytes, timeAgo } from '@/utils/id'
@@ -99,14 +99,17 @@ export default function Admin() {
   useEffect(() => {
     if (user?.role !== 'admin') return
     setReauthHandler(async () => {
-      const pw = await prompt({ title: 'Confirm it’s you', label: `Password for ${user.email}`, value: '', type: 'password' })
+      const pw = await prompt({ title: 'Confirm it’s you', label: `Password for ${user.email}`, value: '', type: 'password', confirmLabel: 'Confirm' })
       if (!pw) return false
-      const r = await passwordSignIn(user.email, pw, () => prompt({ title: 'Enter the code from your authenticator app', label: '6-digit code (or a backup code)', value: '' }))
+      const r = await passwordSignIn(user.email, pw, () => prompt({ title: 'Enter the code from your authenticator app', label: '6-digit code (or a backup code)', value: '', confirmLabel: 'Confirm' }))
       if (!r.ok) { notify.error('Not confirmed', r.error ?? ''); return false }
       await useAccount.getState().refresh()
       return true
     })
-    return () => setReauthHandler(null)
+    // Any admin request that fails without its own message still tells the admin why.
+    const onReject = (e: PromiseRejectionEvent) => { if (e.reason instanceof ApiError) { e.preventDefault(); notify.error('That didn’t go through', e.reason.message) } }
+    window.addEventListener('unhandledrejection', onReject)
+    return () => { setReauthHandler(null); window.removeEventListener('unhandledrejection', onReject) }
   }, [user?.role, user?.email])
   if (status === 'loading') return <div className="space-y-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40" /></div>
   if (user?.role !== 'admin') return <AdminGate signedIn={!!user} />

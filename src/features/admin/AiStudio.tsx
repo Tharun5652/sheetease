@@ -345,13 +345,17 @@ function ReleasesTab() {
   const [rollout, setRollout] = useState('100')
   const publish = async () => {
     if (!(await confirm({ title: 'Publish the knowledge marked “ready”?', message: `Devices download it the next time they open the assistant${rollout !== '100' ? ` (${rollout}% of devices first)` : ''}. You can roll back.`, confirmLabel: 'Publish' }))) return
-    const r = await apiSend<{ version: number; entries: number }>('/admin/ai/releases', 'POST', { notes: notes || undefined, rollout: Number(rollout) })
-    notify.success(`Version ${r.version} published`, `${r.entries} entries`); setNotes(''); await reload()
+    try {
+      const r = await apiSend<{ version: number; entries: number }>('/admin/ai/releases', 'POST', { notes: notes || undefined, rollout: Number(rollout) })
+      notify.success(`Version ${r.version} published`, `${r.entries} entries`); setNotes(''); await reload()
+    } catch (e) { notify.error('Not published', (e as Error).message) }
   }
   const setAssistant = async (enabled: boolean) => {
     if (!enabled && !(await confirm({ title: 'Switch the assistant off for everyone?', message: 'People see a short notice instead of the assistant until you switch it back on. Their files are not affected.', confirmLabel: 'Switch off', slide: true }))) return
-    await apiSend('/admin/flags/ai-assistant', 'PUT', { enabled, audience: 'everyone', message: enabled ? undefined : 'The assistant is paused for maintenance. Everything else works as usual.' })
-    await useAccount.getState().refresh(); await ov.reload()
+    try {
+      await apiSend('/admin/flags/ai-assistant', 'PUT', { enabled, audience: 'everyone', message: enabled ? undefined : 'The assistant is paused for maintenance. Everything else works as usual.' })
+      await useAccount.getState().refresh(); await ov.reload()
+    } catch (e) { notify.error('Not changed', (e as Error).message) }
   }
   return (
     <div className="space-y-4">
@@ -371,7 +375,7 @@ function ReleasesTab() {
         <ul className="space-y-2">{data.items.map((r) => (
           <li key={r.id} className="panel flex flex-wrap items-center justify-between gap-2 p-3 text-[14px]">
             <div className="min-w-0"><b>Version {r.version}</b> <Pill tone={r.status === 'published' ? 'good' : 'neutral'}>{r.status === 'published' ? 'live' : 'earlier'}</Pill> <span className="text-[12.5px] text-muted">{r.rollout}% · {when(r.createdAt)}{r.notes ? ` · ${r.notes}` : ''}</span></div>
-            {r.status !== 'published' && <button className="btn-plain border border-line !h-8 text-[13px]" onClick={async () => { if (await confirm({ title: `Go back to version ${r.version}?`, confirmLabel: 'Roll back' })) { await apiSend(`/admin/ai/releases/${r.version}/rollback`, 'POST'); await reload() } }}><Undo2 className="size-4" /> Roll back to this</button>}
+            {r.status !== 'published' && <button className="btn-plain border border-line !h-8 text-[13px]" onClick={async () => { if (await confirm({ title: `Go back to version ${r.version}?`, confirmLabel: 'Roll back' })) { await apiSend(`/admin/ai/releases/${r.version}/rollback`, 'POST').then(reload, (e: Error) => notify.error('Not rolled back', e.message)) } }}><Undo2 className="size-4" /> Roll back to this</button>}
           </li>))}</ul>
       )}
     </div>

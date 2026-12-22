@@ -50,12 +50,16 @@ export function PromptHost() {
             type={req?.type ?? 'text'}
             required
             autoFocus
-            autoComplete="off"
+            autoComplete={req?.type === 'password' ? 'current-password' : 'off'}
             className="-mx-2 h-12 rounded-full bg-current/8 px-5 outline-none placeholder:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A83B43]"
           />
           <GlassDialogFooter>
             <GlassDialogClose onClick={() => done(null)}>Cancel</GlassDialogClose>
-            <GlassDialogClose type="submit" variant="solid" className="!bg-[#790B13] !text-[#FFF0DC] focus-visible:!outline-[#A83B43]">
+            <GlassDialogClose
+              type="submit"
+              // Answer on click: the dialog's own close event comes before the form's submit event.
+              onClick={(e) => { const f = (e.currentTarget as HTMLButtonElement).form; const v = f ? String(new FormData(f).get('value') ?? '').trim() : ''; if (v) done(v) }}
+              variant="solid" className="!bg-[#790B13] !text-[#FFF0DC] focus-visible:!outline-[#A83B43]">
               {req?.confirmLabel ?? 'Save'}
             </GlassDialogClose>
           </GlassDialogFooter>
