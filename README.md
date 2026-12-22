@@ -73,7 +73,7 @@ App: Transformers.js (optional on-device models), WebRTC, React 19, TypeScript (
 
 ## Licence
 
-The Liquid Glass components in `src/components/liquid-glass/` are © 2026 Bilal Abdullah Gürşen under the MIT licence (see the `LICENSE` file in that folder). Other third-party licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Choose a licence for SheetEase's own code before publishing the repository.
+The Liquid Glass components in `src/components/liquid-glass/` are © 2026 Bilal Abdullah Gürşen under the MIT licence (see the `LICENSE` file in that folder). Other third-party licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). SheetEase's own code is released under the MIT licence (see [LICENSE](LICENSE)). The optional on-device translation model (NLLB) is licensed CC BY-NC 4.0 by its authors: it is not part of this repository, is downloaded only after the person agrees, and may be used for non-commercial purposes only.
 
 Microsoft Excel is a trademark of Microsoft Corporation. SheetEase is not affiliated with Microsoft.
 
