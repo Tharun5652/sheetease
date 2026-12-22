@@ -4,7 +4,7 @@ import type { Env } from './env'
 import * as schema from './schema'
 
 export type SessionUser = { id: string; email: string; name: string; role?: string | null; emailVerified: boolean; banned?: boolean | null }
-export type AppEnv = { Bindings: Env; Variables: { user: SessionUser | null; auth: ReturnType<typeof createAuth> } }
+export type AppEnv = { Bindings: Env; Variables: { user: SessionUser | null; auth: ReturnType<typeof createAuth>; sessionCreatedAt?: number } }
 export type C = Context<AppEnv>
 
 export const uid = (prefix = '') => prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20)
@@ -18,7 +18,7 @@ export const withSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   let user: SessionUser | null = null
   try {
     const s = await auth.api.getSession({ headers: c.req.raw.headers })
-    if (s?.user && !(s.user as SessionUser).banned) user = s.user as SessionUser
+    if (s?.user && !(s.user as SessionUser).banned) { user = s.user as SessionUser; c.set('sessionCreatedAt', new Date(s.session.createdAt).getTime()) }
   } catch { /* no session */ }
   c.set('user', user)
   await next()
@@ -33,6 +33,14 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   const u = c.get('user')
   if (!u) return c.json({ error: 'Sign in first.' }, 401)
   if (u.role !== 'admin') return c.json({ error: 'Super Admin access only.' }, 403)
+  await next()
+}
+
+/** Sensitive admin actions need a sign-in from the last 30 minutes; otherwise the client asks for the password again. */
+export const REAUTH_MINUTES = 30
+export const requireFresh: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const at = c.get('sessionCreatedAt') ?? 0
+  if (Date.now() - at > REAUTH_MINUTES * 60_000) return c.json({ error: 'For safety, confirm your password to do this.', code: 'REAUTH' }, 403)
   await next()
 }
 
@@ -76,6 +84,7 @@ export const FEATURE_FLAGS: Record<string, { label: string; audience: 'everyone'
   translator: { label: 'Excel Translator', audience: 'everyone' },
   'photo-match': { label: 'Visual photo matching', audience: 'everyone' },
   ocr: { label: 'Text from photos (OCR)', audience: 'everyone' },
+  'ai-assistant': { label: 'Ask SheetEase assistant (switch off for an emergency stop)', audience: 'everyone' },
 }
 
 /** Usage events the app may report (counts only, never content). */

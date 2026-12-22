@@ -3,11 +3,13 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { db } from '../auth'
 import { expiredLockoutsBefore } from '../lockout'
+import { aiAdmin } from './ai'
 import * as s from '../schema'
-import { type AppEnv, audit, costState, daysAgo, FEATURE_FLAGS, requireAdmin, uid } from '../util'
+import { type AppEnv, audit, costState, daysAgo, FEATURE_FLAGS, requireAdmin, requireFresh, uid } from '../util'
 
 export const adminRoutes = new Hono<AppEnv>()
 adminRoutes.use('*', requireAdmin)
+adminRoutes.route('/ai', aiAdmin)
 
 const n = (v: unknown) => Number(v ?? 0)
 
@@ -81,7 +83,7 @@ adminRoutes.get('/users', async (c) => {
 
 const protectedEmails = (env: AppEnv['Bindings']) => (env.SUPER_ADMIN_EMAILS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
 
-adminRoutes.post('/users/:id/suspend', async (c) => {
+adminRoutes.post('/users/:id/suspend', requireFresh, async (c) => {
   const p = z.object({ reason: z.string().trim().min(3).max(300), days: z.number().int().min(1).max(3650).optional() }).safeParse(await c.req.json().catch(() => null))
   if (!p.success) return c.json({ error: 'Give a reason (at least 3 characters).' }, 400)
   const id = c.req.param('id')
@@ -95,7 +97,7 @@ adminRoutes.post('/users/:id/suspend', async (c) => {
   return c.json({ ok: true })
 })
 
-adminRoutes.post('/users/:id/reactivate', async (c) => {
+adminRoutes.post('/users/:id/reactivate', requireFresh, async (c) => {
   const id = c.req.param('id')
   const d = db(c.env)
   const [u] = await d.update(s.user).set({ banned: false, banReason: null, banExpires: null }).where(eq(s.user.id, id)).returning()
@@ -104,7 +106,7 @@ adminRoutes.post('/users/:id/reactivate', async (c) => {
   return c.json({ ok: true })
 })
 
-adminRoutes.post('/users/:id/role', async (c) => {
+adminRoutes.post('/users/:id/role', requireFresh, async (c) => {
   const p = z.object({ role: z.enum(['user', 'admin']) }).safeParse(await c.req.json().catch(() => null))
   if (!p.success) return c.json({ error: 'Bad role' }, 400)
   const id = c.req.param('id')
@@ -118,7 +120,7 @@ adminRoutes.post('/users/:id/role', async (c) => {
   return c.json({ ok: true })
 })
 
-adminRoutes.post('/users/:id/sign-out', async (c) => {
+adminRoutes.post('/users/:id/sign-out', requireFresh, async (c) => {
   const id = c.req.param('id')
   const d = db(c.env)
   await d.delete(s.session).where(eq(s.session.userId, id))
@@ -126,7 +128,7 @@ adminRoutes.post('/users/:id/sign-out', async (c) => {
   return c.json({ ok: true })
 })
 
-adminRoutes.delete('/users/:id', async (c) => {
+adminRoutes.delete('/users/:id', requireFresh, async (c) => {
   const id = c.req.param('id')
   const d = db(c.env)
   const [u] = await d.select().from(s.user).where(eq(s.user.id, id))
@@ -147,7 +149,7 @@ adminRoutes.get('/flags', async (c) => {
   }) })
 })
 
-adminRoutes.put('/flags/:key', async (c) => {
+adminRoutes.put('/flags/:key', requireFresh, async (c) => {
   const key = c.req.param('key')
   if (!FEATURE_FLAGS[key]) return c.json({ error: 'Unknown feature' }, 404)
   const p = z.object({ enabled: z.boolean(), audience: z.enum(['everyone', 'registered', 'admins']), message: z.string().max(300).nullable().optional() }).safeParse(await c.req.json().catch(() => null))
@@ -363,7 +365,7 @@ adminRoutes.get('/health', async (c) => {
 })
 
 /** Housekeeping: drop expired rooms, verification tokens and old usage rows. Also runs daily by cron. */
-adminRoutes.post('/maintenance', async (c) => {
+adminRoutes.post('/maintenance', requireFresh, async (c) => {
   const r = await cleanup(c.env)
   await audit(c, 'maintenance.run', undefined, r)
   return c.json(r)

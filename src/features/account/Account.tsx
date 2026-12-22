@@ -11,7 +11,9 @@ import { Turnstile } from '@/components/shared/Turnstile'
 import { PageHeader, Pill } from '@/components/shared/ui'
 import { db } from '@/database/db'
 import { api } from '@/services/api'
-import { authClient, signOut, useAccount, type AccountUser } from '@/services/account'
+import { authClient, passwordSignIn, signOut, useAccount, type AccountUser } from '@/services/account'
+import { prompt } from '@/components/shared/Prompt'
+import { TwoStep } from './TwoStep'
 import { setConsent, telemetryState } from '@/services/telemetry'
 import { deliver } from '@/services/files'
 import { resolvedTheme, useUI } from '@/store/ui'
@@ -75,7 +77,7 @@ export function SignInPanel({ compact = false }: { compact?: boolean }) {
     const fetchOptions = token ? { headers: { 'x-captcha-response': token } } : undefined
     const res = mode === 'up'
       ? await authClient.signUp.email({ name: name.trim() || email.split('@')[0], email: email.trim(), password, fetchOptions })
-      : await authClient.signIn.email({ email: email.trim(), password, fetchOptions })
+      : await passwordSignIn(email.trim(), password, () => prompt({ title: 'Enter the code from your authenticator app', label: '6-digit code (or a backup code)', value: '' }), fetchOptions).then((r) => ({ error: r.ok ? null : { message: r.error } }))
     setBusy(null)
     setResetKey((k) => k + 1)
     if (res.error) { notify.error(mode === 'up' ? 'Could not create the account' : 'Could not sign in', res.error.message ?? 'Check your details and try again.'); return }
@@ -197,7 +199,7 @@ function SignedIn({ user }: { user: AccountUser }) {
     if (!ok) return
     let password: string | undefined
     if (hasPassword) {
-      const { prompt } = await import('@/components/shared/Prompt')
+
       password = (await prompt({ title: 'Confirm with your password', label: 'Password', value: '', type: 'password' })) ?? undefined
       if (!password) return
     }
@@ -247,6 +249,7 @@ function SignedIn({ user }: { user: AccountUser }) {
             <button className="btn-plain border border-line" type="submit">Change password</button>
           </form>
         )}
+        {hasPassword && <TwoStep enabled={!!user.twoFactorEnabled} />}
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn-plain border border-line" onClick={otherDevices}><MonitorSmartphone className="size-4" /> Sign out other devices</button>
           <button className="btn-plain border border-line" onClick={async () => { await signOut(); notify.success('Signed out', 'Your projects are still on this device.') }}><LogOut className="size-4" /> Sign out</button>

@@ -10,7 +10,11 @@ function offlineMode() {
 
 const base = () => import.meta.env.VITE_API_BASE ?? ''
 
-export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+/** Asked when the server wants a fresh sign-in for a sensitive action; resolves true once confirmed. */
+let reauth: (() => Promise<boolean>) | null = null
+export function setReauthHandler(fn: (() => Promise<boolean>) | null) { reauth = fn }
+
+export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}, retried = false): Promise<T> {
   const { json, ...rest } = init
   if (offlineMode()) throw new ApiError('Offline mode is on, so SheetEase is not using the internet. Turn it off in Guardian to use cloud features.', 0)
   let res: Response
@@ -27,6 +31,9 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   const text = await res.text()
   let body: unknown = null
   try { body = text ? JSON.parse(text) : null } catch { body = text }
+  if (res.status === 403 && (body as { code?: string })?.code === 'REAUTH' && reauth && !retried) {
+    if (await reauth()) return api<T>(path, init, true)
+  }
   if (!res.ok) throw new ApiError((body as { error?: string; message?: string })?.error ?? (body as { message?: string })?.message ?? `Request failed (${res.status})`, res.status, body)
   return body as T
 }

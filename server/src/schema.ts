@@ -21,11 +21,24 @@ export const user = sqliteTable('user', {
   banned: integer('banned', { mode: 'boolean' }).default(false),
   banReason: text('ban_reason'),
   banExpires: ts('ban_expires'),
+  // two-factor plugin
+  twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }).default(false),
   // SheetEase profile
   businessName: text('business_name'),
   language: text('language'),
   lastSeenAt: ts('last_seen_at'),
 })
+
+/** Authenticator-app (TOTP) secrets and hashed backup codes, managed by Better Auth's two-factor plugin. */
+export const twoFactor = sqliteTable('two_factor', {
+  id: text('id').primaryKey(),
+  secret: text('secret').notNull(),
+  backupCodes: text('backup_codes').notNull(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  verified: integer('verified', { mode: 'boolean' }).default(true),
+  failedVerificationCount: integer('failed_verification_count').default(0),
+  lockedUntil: ts('locked_until'),
+}, (t) => [index('two_factor_user_idx').on(t.userId), index('two_factor_secret_idx').on(t.secret)])
 
 export const session = sqliteTable('session', {
   id: text('id').primaryKey(),
@@ -248,3 +261,57 @@ export const platformCounter = sqliteTable('platform_counter', {
   key: text('key').notNull(),
   n: integer('n').notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.day, t.key] })])
+
+// ── AI Control Centre ────────────────────────────────────────────────────────
+/** Knowledge the assistant can search, added by Super Admins on top of the built-in entries. */
+export const aiKnowledge = sqliteTable('ai_knowledge', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  category: text('category').notNull().default('custom'),
+  body: text('body').notNull(),
+  keywords: text('keywords'),
+  status: text('status').notNull().default('draft'), // draft | published | archived
+  updatedAt: ts('updated_at').notNull().default(now),
+  updatedBy: text('updated_by'),
+}, (t) => [index('ai_knowledge_status_idx').on(t.status)])
+
+/** Curated training and test examples (requests with the action they should become). */
+export const aiExample = sqliteTable('ai_example', {
+  id: text('id').primaryKey(),
+  text: text('text').notNull(),
+  lang: text('lang').notNull().default('en'),
+  intent: text('intent'), // null: the assistant must not act
+  params: text('params').notNull().default('{}'),
+  split: text('split').notNull().default('train'), // train | validation | eval
+  status: text('status').notNull().default('pending'), // pending | approved | rejected
+  source: text('source').notNull().default('admin'), // admin | import | correction
+  note: text('note'),
+  createdAt: ts('created_at').notNull().default(now),
+  createdBy: text('created_by'),
+}, (t) => [index('ai_example_status_idx').on(t.status), uniqueIndex('ai_example_text_idx').on(t.text)])
+
+/** Saved evaluation runs. The numbers are computed by running the engine, never typed in. */
+export const aiEvalRun = sqliteTable('ai_eval_run', {
+  id: text('id').primaryKey(),
+  engine: text('engine').notNull(),
+  dataset: text('dataset').notNull(),
+  n: integer('n').notNull(),
+  intentAccuracy: integer('intent_accuracy_x10').notNull(),
+  paramAccuracy: integer('param_accuracy_x10').notNull(),
+  safetyRefusal: integer('safety_refusal_x10').notNull(),
+  detail: text('detail').notNull().default('{}'),
+  ranAt: ts('ran_at').notNull().default(now),
+  ranBy: text('ran_by'),
+})
+
+/** Published knowledge versions, so a bad change can be rolled back. */
+export const aiRelease = sqliteTable('ai_release', {
+  id: text('id').primaryKey(),
+  version: integer('version').notNull(),
+  notes: text('notes'),
+  snapshot: text('snapshot').notNull(), // JSON of the published knowledge entries
+  rollout: integer('rollout').notNull().default(100), // percent of installations
+  status: text('status').notNull().default('published'), // published | rolled-back
+  createdAt: ts('created_at').notNull().default(now),
+  createdBy: text('created_by'),
+}, (t) => [uniqueIndex('ai_release_version_idx').on(t.version)])

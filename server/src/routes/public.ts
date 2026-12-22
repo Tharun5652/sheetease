@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { db } from '../auth'
 import * as s from '../schema'
+import { publishedKnowledge } from './ai'
 import { type AppEnv, costState, EVENTS, FEATURE_FLAGS, GUEST_PROJECT_LIMIT, requireUser, today, turnstileOk, uid } from '../util'
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -20,6 +21,12 @@ export async function flagsFor(c: { env: AppEnv['Bindings'] }, role: 'guest' | '
   }
   return out
 }
+
+/** The published AI knowledge release. Read-only, no personal data; cached for 5 minutes. */
+publicRoutes.get('/ai/knowledge', async (c) => {
+  const k = await publishedKnowledge(c)
+  return c.json(k, 200, { 'cache-control': 'public, max-age=300' })
+})
 
 publicRoutes.get('/health', (c) => c.json({ ok: true, time: new Date().toISOString() }))
 
@@ -291,7 +298,7 @@ publicRoutes.get('/me', requireUser, async (c) => {
   const [{ synced }] = await d.select({ synced: sql<number>`count(*)` }).from(s.syncedWorkbook).where(eq(s.syncedWorkbook.ownerId, u.id))
   return c.json({
     id: row.id, name: row.name, email: row.email, emailVerified: row.emailVerified, image: row.image, role: row.role,
-    businessName: row.businessName, language: row.language, createdAt: row.createdAt, providers: accounts.map((a) => a.providerId), syncedWorkbooks: synced,
+    businessName: row.businessName, language: row.language, twoFactorEnabled: !!row.twoFactorEnabled, createdAt: row.createdAt, providers: accounts.map((a) => a.providerId), syncedWorkbooks: synced,
   })
 })
 

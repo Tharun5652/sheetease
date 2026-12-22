@@ -22,6 +22,20 @@
       "when": 1797781225284,
       "tag": "0002_cost_shield",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797953860753,
+      "tag": "0003_ai_control",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797954292052,
+      "tag": "0004_two_factor",
+      "breakpoints": true
     }
   ]
 }

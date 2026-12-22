@@ -1,7 +1,7 @@
 // "Ask SheetEase": say what you want in English, Kannada, Hindi or a mix. The assistant shows what
 // it understood and exactly what will change, and nothing happens until Apply. Runs on this device.
 import { Brain, Check, Download, Mic, Send, Trash2, Undo2, X } from 'lucide-react'
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { GlassButton } from '@/components/liquid-glass'
 import { confirm } from '@/components/shared/Confirm'
@@ -13,6 +13,8 @@ import { PlanError, type Preview } from '@/ai/transforms'
 import { LANG_LABEL, say } from '@/ai/lexicon'
 import { clearMemory, exportMemory, readMemory, recordTurn, setMemoryEnabled, subscribeMemory } from '@/ai/memory'
 import { startDictation, dictationSupported } from '@/features/voice/dictation'
+import { loadPublishedKnowledge } from '@/ai/published'
+import { clientFeatureBlocked, useAccount } from '@/services/account'
 import type { Workbook } from '@/types'
 import { cn } from '@/utils/id'
 
@@ -28,11 +30,14 @@ export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: s
   const [listening, setListening] = useState(false)
   const memory = useSyncExternalStore(subscribeMemory, readMemory)
   const sheet = wb?.sheets.find((s) => s.id === sheetId) ?? wb?.sheets[0]
+  useEffect(() => { void loadPublishedKnowledge() }, [])
+  useAccount((s) => s.config)
+  const blocked = clientFeatureBlocked('ai-assistant')
   const update = (id: number, patch: Partial<Turn>) => setTurns((t) => t.map((x) => (x.id === id ? { ...x, ...patch } : x)))
 
   const submit = (raw: string) => {
     const input = raw.trim().slice(0, 500)
-    if (!input) return
+    if (!input || blocked) return
     setText('')
     const plan = understand(input, { sheet, workbooks: workbooks.map((w) => ({ id: w.id, name: w.name, createdAt: w.createdAt, updatedAt: w.updatedAt })) })
     const id = Date.now()
@@ -85,9 +90,10 @@ export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: s
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0">
+        {blocked && <p className="panel mb-3 border-warning/40 p-4 text-[14px]" role="status" data-testid="ai-blocked">{blocked}</p>}
         <form className="panel flex items-center gap-2 p-2 pl-4" onSubmit={(e) => { e.preventDefault(); submit(text) }}>
           <Brain className="size-4 shrink-0 text-accent" />
-          <input data-testid="ai-command" data-workbook={wb?.id ?? ""} className="h-10 min-w-0 flex-1 bg-transparent text-[16px] outline-none" value={text} onChange={(e) => setText(e.target.value)} placeholder={sheet ? `Tell me what to do with “${wb?.name}”` : 'Tell me what you need'} aria-label="Tell SheetEase what to do" enterKeyHint="send" />
+          <input data-testid="ai-command" data-workbook={wb?.id ?? ""} className="h-10 min-w-0 flex-1 bg-transparent text-[16px] outline-none" value={text} onChange={(e) => setText(e.target.value)} placeholder={sheet ? `Tell me what to do with “${wb?.name}”` : 'Tell me what you need'} aria-label="Tell SheetEase what to do" enterKeyHint="send" disabled={!!blocked} />
           {dictationSupported() && <button type="button" className={cn('btn-plain !h-10 !px-2.5', listening && 'text-accent')} aria-label="Speak" onClick={() => void voice()} disabled={listening}><Mic className="size-4" /></button>}
           <GlassButton size="md" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" type="submit" icon={<Send />} aria-label="Send">Go</GlassButton>
         </form>

@@ -1,6 +1,6 @@
 // Super Admin dashboard. Everything here reads and writes through /api/admin/*, which checks the
 // admin role on the server for every request; hiding this screen is not the security boundary.
-import { Copy, KeyRound, LogIn, HeartPulse, CheckCircle2, HelpCircle, FlaskConical, Star, Image as ImageIcon, Plus, Activity, AlertTriangle, Ban, Database, Flag, LogOut, Megaphone, MessageSquareWarning, RefreshCw, ScrollText, Search, ShieldCheck, Trash2, Users, Wrench } from 'lucide-react'
+import { Brain, Copy, KeyRound, LogIn, HeartPulse, CheckCircle2, HelpCircle, FlaskConical, Star, Image as ImageIcon, Plus, Activity, AlertTriangle, Ban, Database, Flag, LogOut, Megaphone, MessageSquareWarning, RefreshCw, ScrollText, Search, ShieldCheck, Trash2, Users, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -13,14 +13,16 @@ import { confirm } from '@/components/shared/Confirm'
 import { notify } from '@/components/shared/notify'
 import { prompt } from '@/components/shared/Prompt'
 import { Empty, PageHeader, Pill, Skeleton, Stat } from '@/components/shared/ui'
-import { api, apiSend } from '@/services/api'
-import { useAccount } from '@/services/account'
+import { api, apiSend, setReauthHandler } from '@/services/api'
+import { passwordSignIn, useAccount } from '@/services/account'
 import { resolvedTheme, useUI } from '@/store/ui'
 import { cn, formatBytes, timeAgo } from '@/utils/id'
+import { AiStudio } from './AiStudio'
 
-type Tab = 'overview' | 'users' | 'features' | 'announcements' | 'feedback' | 'beta' | 'templates' | 'ideas' | 'audit' | 'resources' | 'health'
+type Tab = 'overview' | 'ai' | 'users' | 'features' | 'announcements' | 'feedback' | 'beta' | 'templates' | 'ideas' | 'audit' | 'resources' | 'health'
 const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
   { value: 'overview', label: 'Overview', icon: <Activity /> },
+  { value: 'ai', label: 'AI Control Centre', icon: <Brain /> },
   { value: 'users', label: 'Users', icon: <Users /> },
   { value: 'features', label: 'Features', icon: <Flag /> },
   { value: 'announcements', label: 'News', icon: <Megaphone /> },
@@ -93,6 +95,19 @@ export default function Admin() {
   const user = useAccount((s) => s.user)
   const status = useAccount((s) => s.status)
   const [tab, setTab] = useState<Tab>('overview')
+  // Sensitive actions (roles, suspensions, switches, releases) need a sign-in from the last 30 minutes.
+  useEffect(() => {
+    if (user?.role !== 'admin') return
+    setReauthHandler(async () => {
+      const pw = await prompt({ title: 'Confirm it’s you', label: `Password for ${user.email}`, value: '', type: 'password' })
+      if (!pw) return false
+      const r = await passwordSignIn(user.email, pw, () => prompt({ title: 'Enter the code from your authenticator app', label: '6-digit code (or a backup code)', value: '' }))
+      if (!r.ok) { notify.error('Not confirmed', r.error ?? ''); return false }
+      await useAccount.getState().refresh()
+      return true
+    })
+    return () => setReauthHandler(null)
+  }, [user?.role, user?.email])
   if (status === 'loading') return <div className="space-y-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40" /></div>
   if (user?.role !== 'admin') return <AdminGate signedIn={!!user} />
   return (
@@ -100,6 +115,7 @@ export default function Admin() {
       <PageHeader eyebrow="Super Admin" title="SheetEase control room" subtitle="Accounts, usage and settings for everyone. Private workbooks never reach this screen." />
       <div className="overflow-x-auto pb-1"><GlassTabs<Tab> aria-label="Admin sections" size="md" value={tab} onValueChange={setTab} options={TABS} /></div>
       {tab === 'overview' && <Overview />}
+      {tab === 'ai' && <AiStudio />}
       {tab === 'users' && <UsersTab />}
       {tab === 'features' && <FeaturesTab />}
       {tab === 'announcements' && <Announcements />}

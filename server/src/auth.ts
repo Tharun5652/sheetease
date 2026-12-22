@@ -1,7 +1,7 @@
 import { betterAuth } from 'better-auth'
 import { APIError } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { admin, captcha } from 'better-auth/plugins'
+import { admin, captcha, twoFactor } from 'better-auth/plugins'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import type { Env } from './env'
@@ -54,7 +54,7 @@ export function createAuth(env: Env) {
     trustedOrigins: [env.BETTER_AUTH_URL, ...(env.TRUSTED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean)],
     database: drizzleAdapter(d, {
       provider: 'sqlite',
-      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, rateLimit: schema.rateLimit },
+      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, rateLimit: schema.rateLimit, twoFactor: schema.twoFactor },
     }),
     emailAndPassword: {
       enabled: true,
@@ -109,6 +109,8 @@ export function createAuth(env: Env) {
     },
     plugins: [
       admin({ adminRoles: ['admin'], defaultRole: 'user', bannedUserMessage: 'This account is suspended. Contact the SheetEase team if you think this is a mistake.' }),
+      // Authenticator-app codes as a second step at sign-in (optional for everyone, recommended for Super Admins).
+      twoFactor({ issuer: 'SheetEase', backupCodeOptions: { amount: 8, length: 10 } }),
       ...(env.TURNSTILE_SECRET_KEY ? [captcha({ provider: 'cloudflare-turnstile', secretKey: env.TURNSTILE_SECRET_KEY, endpoints: ['/sign-up/email', '/sign-in/email', '/request-password-reset'] })] : []),
     ],
   })

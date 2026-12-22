@@ -3,6 +3,7 @@
 // A free account unlocks unlimited projects, sync, sharing, the phone remote and community publishing.
 // Projects always stay on the device; signing in or out never deletes them.
 import { createAuthClient } from 'better-auth/react'
+import { twoFactorClient } from 'better-auth/client/plugins'
 import { create } from 'zustand'
 import { db } from '@/database/db'
 import { api } from './api'
@@ -16,9 +17,9 @@ export interface ServerConfig {
   flags: Record<string, Flag>
   announcements: { id: string; title: string; body: string; tone: 'info' | 'success' | 'warning' }[]
 }
-export interface AccountUser { id: string; name: string; email: string; image?: string | null; emailVerified: boolean; role?: string | null; businessName?: string | null; language?: string | null }
+export interface AccountUser { id: string; name: string; email: string; image?: string | null; emailVerified: boolean; role?: string | null; businessName?: string | null; language?: string | null; twoFactorEnabled?: boolean }
 
-export const authClient = createAuthClient({ baseURL: (import.meta.env.VITE_API_BASE || location.origin) + '/api/auth' })
+export const authClient = createAuthClient({ baseURL: (import.meta.env.VITE_API_BASE || location.origin) + '/api/auth', plugins: [twoFactorClient()] })
 
 const CACHE = 'sheetease.account'
 type Cached = { hasBackend: boolean; user: AccountUser | null; config: ServerConfig | null }
@@ -103,4 +104,20 @@ export async function ensureProjectSlot() {
 export async function signOut() {
   await authClient.signOut().catch(() => {})
   await useAccount.getState().refresh()
+}
+
+/**
+ * Signs in with a password and, when the account uses an authenticator app, asks for its code.
+ * Used by the sign-in form and to confirm sensitive Super Admin actions.
+ */
+export async function passwordSignIn(email: string, password: string, askCode: () => Promise<string | null>, fetchOptions?: { headers: Record<string, string> }): Promise<{ ok: boolean; error?: string }> {
+  const res = await authClient.signIn.email({ email, password, fetchOptions })
+  if (res.error) return { ok: false, error: res.error.message ?? 'Check your details and try again.' }
+  if ((res.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+    const code = (await askCode())?.replace(/\s+/g, '')
+    if (!code) return { ok: false, error: 'Sign-in cancelled.' }
+    const v = /^\d{6}$/.test(code) ? await authClient.twoFactor.verifyTotp({ code, trustDevice: false }) : await authClient.twoFactor.verifyBackupCode({ code })
+    if (v.error) return { ok: false, error: v.error.message ?? 'That code didn’t work. Try the next one from your app.' }
+  }
+  return { ok: true }
 }

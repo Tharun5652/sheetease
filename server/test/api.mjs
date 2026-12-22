@@ -1,6 +1,7 @@
 // End-to-end API test against a running `wrangler dev` (local D1).
 //   npm run dev   (in another terminal)   then   node test/api.mjs
 import { execSync } from 'node:child_process'
+import { createHmac } from 'node:crypto'
 
 const BASE = process.env.API ?? 'http://127.0.0.1:8787'
 const ORIGIN = process.env.ORIGIN ?? 'http://localhost:8787'
@@ -14,7 +15,8 @@ function client() {
     if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
     const res = await fetch(BASE + path, { ...opts, headers, redirect: 'manual' })
     for (const sc of res.headers.getSetCookie?.() ?? []) { const [kv] = sc.split(';'); const i = kv.indexOf('='); const k = kv.slice(0, i), v = kv.slice(i + 1); if (v) jar.set(k, v); else jar.delete(k) }
-    let body = null; try { body = await res.json() } catch {}
+    const text = await res.text()
+    let body = null; try { body = JSON.parse(text) } catch { body = text || null }
     return { status: res.status, body }
   }
   return { f, jar, json: (path, method, data, headers) => f(path, { method, body: JSON.stringify(data), headers }) }
@@ -240,6 +242,48 @@ ok('announcement reaches guests', r.body.announcements.some((a) => a.title === `
 r = await A.json(`/api/admin/announcements/${annId}`, 'DELETE')
 r = await G.f('/api/config')
 ok('deleted announcement disappears for guests', !r.body.announcements.some((a) => a.title === `Test notice ${stamp}`))
+
+// ── AI Control Centre ──
+r = await B.f('/api/admin/ai/overview')
+ok('AI Control Centre is admin-only', r.status === 403, String(r.status))
+r = await B.json('/api/admin/ai/examples', 'POST', [{ text: 'sneaky', intent: 'delete_sheet' }])
+ok('normal users cannot add training data', r.status === 403)
+r = await A.f('/api/admin/ai/overview')
+ok('AI overview returns real counts', r.status === 200 && typeof r.body.counts.examplesApproved === 'number', JSON.stringify(r.body))
+r = await A.json('/api/admin/ai/examples', 'POST', [
+  { text: `test sort by amount ${stamp}`, lang: 'en', intent: 'sort', params: { column: 'Amount' } },
+  { text: 'call me on 9876543210', intent: 'navigate' },
+  { text: 'drop table user', intent: 'delete_sheet' },
+  { text: `test sort by amount ${stamp}`, intent: 'sort' },
+])
+ok('examples: valid added, personal data and unsafe rejected, duplicates skipped', r.body?.added === 1 && r.body?.rejected?.length === 2 && r.body?.duplicates === 1, JSON.stringify(r.body))
+r = await A.f('/api/admin/ai/examples?status=pending')
+const ex = r.body.items.find((e) => e.text === `test sort by amount ${stamp}`)
+await A.json(`/api/admin/ai/examples/${ex.id}`, 'PATCH', { status: 'approved' })
+r = await A.f('/api/admin/ai/examples.jsonl')
+ok('approved examples export as JSON Lines', typeof r.body === 'string' ? r.body.includes(`test sort by amount ${stamp}`) : JSON.stringify(r.body).includes(`test sort by amount ${stamp}`))
+await A.json(`/api/admin/ai/examples/${ex.id}`, 'DELETE')
+r = await A.json('/api/admin/ai/eval-runs', 'POST', { engine: 'test', dataset: `api test ${stamp}`, n: 3, intentAccuracy: 66.7, paramAccuracy: 66.7, safetyRefusal: 100 })
+ok('evaluation runs are stored', r.status === 200)
+sql(`delete from ai_eval_run where dataset = 'api test ${stamp}'`)
+if (BASE.startsWith('http://')) {
+  r = await A.json('/api/admin/ai/knowledge', 'POST', { title: `Shop hours ${stamp}`, body: 'The shop opens at 9 and closes at 9.', status: 'published' })
+  const kid = r.body.ids?.[0]
+  r = await A.json('/api/admin/ai/releases', 'POST', { notes: 'api test', rollout: 100 })
+  const v = r.body.version
+  r = await G.f('/api/ai/knowledge')
+  ok('published knowledge reaches devices', r.body.version === v && r.body.entries.some((e) => e.title === `Shop hours ${stamp}`))
+  await A.json(`/api/admin/ai/knowledge/${kid}`, 'DELETE')
+  r = await A.json('/api/admin/ai/releases', 'POST', { notes: 'api test empty' })
+  r = await A.json(`/api/admin/ai/releases/${v}/rollback`, 'POST')
+  r = await G.f('/api/ai/knowledge')
+  ok('rollback serves the earlier release again', r.body.version === v)
+  sql(`delete from ai_release where notes like 'api test%'`)
+}
+r = await A.json('/api/admin/flags/ai-assistant', 'PUT', { enabled: false, audience: 'everyone', message: 'Paused for a test' })
+r = await G.f('/api/config')
+ok('assistant emergency stop reaches devices', r.body.flags['ai-assistant']?.enabled === false && r.body.flags['ai-assistant']?.message === 'Paused for a test')
+await A.json('/api/admin/flags/ai-assistant', 'PUT', { enabled: true, audience: 'everyone' })
 r = await A.json('/api/admin/flags/sync', 'PUT', { enabled: false, audience: 'registered', message: 'Sync is paused for maintenance' })
 r = await B.f('/api/sync')
 ok('feature switch blocks sync', r.status === 403 && r.body.error.includes('maintenance'))
@@ -292,6 +336,42 @@ let limited = false
 for (let i = 0; i < 12 && !limited; i++) { const x = await client().json('/api/auth/sign-in/email', 'POST', { email: emailA, password: 'guess-' + i + '-xxxxx' }); if (x.status === 429) limited = true }
 ok('repeated failed sign-ins are rate limited', limited)
 sql('delete from rate_limit')
+
+// ── Two-step sign-in (TOTP) and fresh sign-in for sensitive admin actions ──
+const totp = (secret, offset = 0) => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  let bits = ''; for (const ch of secret.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0')
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)))
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + offset))
+  const h = createHmac('sha1', key).update(counter).digest(); const o = h[h.length - 1] & 15
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000)).padStart(6, '0')
+}
+const T = client(), mfaEmail = `mfa${stamp}@test.local`
+r = await T.json('/api/auth/sign-up/email', 'POST', { email: mfaEmail, password: 'mfa-strong-passphrase-1', name: 'Mfa' })
+r = await T.json('/api/auth/two-factor/enable', 'POST', { password: 'mfa-strong-passphrase-1' })
+const secret = r.body?.totpURI ? new URL(r.body.totpURI).searchParams.get('secret') : null
+ok('two-step sign-in can be enabled with the password', !!secret && r.body.backupCodes?.length === 8, JSON.stringify(r.body))
+r = await T.json('/api/auth/two-factor/verify-totp', 'POST', { code: totp(secret) })
+ok('authenticator code confirms the set-up', r.status === 200, JSON.stringify(r.body))
+await T.json('/api/auth/sign-out', 'POST', {})
+const T2 = client()
+r = await T2.json('/api/auth/sign-in/email', 'POST', { email: mfaEmail, password: 'mfa-strong-passphrase-1' })
+ok('password alone is not enough once two-step is on', r.body?.twoFactorRedirect === true, JSON.stringify(r.body))
+r = await T2.f('/api/me')
+ok('no session before the code', r.status === 401)
+r = await T2.json('/api/auth/two-factor/verify-totp', 'POST', { code: '000000' === totp(secret) ? '111111' : '000000' })
+ok('a wrong code is refused', r.status >= 400)
+r = await T2.json('/api/auth/two-factor/verify-totp', 'POST', { code: totp(secret) })
+r = await T2.f('/api/me')
+ok('the right code completes sign-in', r.status === 200 && r.body.twoFactorEnabled === true, JSON.stringify(r.body))
+sql(`delete from user where email = '${mfaEmail}'`)
+if (BASE.startsWith('http://')) {
+  sql(`update session set created_at = ${Date.now() - 2 * 3600_000} where user_id = (select id from user where role = 'admin' and email like '%@test.local' order by created_at desc limit 1)`)
+  r = await A.json('/api/admin/flags/voting', 'PUT', { enabled: true, audience: 'everyone' })
+  ok('sensitive admin action asks for a fresh sign-in after 30 minutes', r.status === 403 && r.body?.code === 'REAUTH', JSON.stringify(r.body))
+  r = await A.f('/api/admin/overview')
+  ok('reading admin data still works without re-signing in', r.status === 200)
+}
 
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)
