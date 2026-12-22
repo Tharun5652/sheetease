@@ -1,9 +1,10 @@
 // Universal Data Inbox: drop anything here (files, photos, PDFs, pasted text) and sort it later.
 import { Check, FileSpreadsheet, FileText, Image as ImageIcon, Inbox as InboxIcon, ScanText, StickyNote, Trash2, Upload } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type DragEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassButton } from '@/components/liquid-glass'
 import { db } from '@/database/db'
 import { importSpreadsheet } from '@/services/workflows'
 import { fileKind, pickFiles } from '@/services/files'
@@ -75,7 +76,7 @@ export default function Inbox() {
           <GlassButton size="md" disabled={!note.trim()} onClick={async () => { await db.inbox.put({ id: uid('i'), createdAt: Date.now(), kind: 'text', name: note.split('\n')[0].slice(0, 50), text: note, status: 'new' }); setNote('') }}>Save note</GlassButton>
         </div>
       </div>
-      <div className="mb-4"><GlassTabs<'new' | 'done'> aria-label="Inbox" size="md" value={tab} onValueChange={setTab} options={[{ value: 'new', label: 'To sort' }, { value: 'done', label: 'Done' }]} /></div>
+      <div className="mb-4"><AdaptiveTabs<'new' | 'done'> aria-label="Inbox" size="md" value={tab} onValueChange={setTab} options={[{ value: 'new', label: 'To sort' }, { value: 'done', label: 'Done' }]} /></div>
       {items.length === 0 ? <Empty icon={<InboxIcon />} title={tab === 'new' ? 'Inbox zero' : 'Nothing processed yet'}>{tab === 'new' ? 'Add files or paste a note to start.' : 'Items you turn into records move here.'}</Empty> : (
         <ul className="grid gap-3 md:grid-cols-2">
           {items.map((it) => (

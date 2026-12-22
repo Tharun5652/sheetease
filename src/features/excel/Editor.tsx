@@ -1,7 +1,9 @@
 import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUpAZ, CheckCheck, ChevronDown, Columns3, Copy, FormInput, History, LayoutList, MonitorPlay, PanelRight, Pencil, Plus, Rows3, Search, Sigma, Sparkles, Stethoscope, Table2, Trash2, X, Filter } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
+import { useMedia } from '@/hooks/useMedia'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from '@/components/liquid-glass'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { blankRow, useEditor } from '@/store/editor'
@@ -35,6 +37,7 @@ type Panel = { kind: 'column'; colId: string } | { kind: 'record'; rowId: string
 type FilterRule = { colId: string; op: 'contains' | 'equals' | 'empty' | 'notempty' | 'gt' | 'lt'; value: string }
 
 export default function Editor() {
+  const narrow = useMedia('(max-width: 639px)')
   const { id } = useParams()
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -347,21 +350,21 @@ export default function Editor() {
   return (
     <div className="flex h-[calc(100dvh-64px)] flex-col md:h-[calc(100dvh-72px)]">
       {/* Header */}
-      <div className="no-print flex flex-wrap items-center gap-2 border-b border-line bg-bg/70 px-3 py-2.5 md:px-5">
+      <div className="no-print flex items-center gap-2 border-b border-line bg-bg/70 px-3 py-2.5 max-sm:gap-1.5 md:px-5">
         <GlassButton size="md" aria-label="Back to files" className="w-10 !px-0" icon={<ArrowLeft />} onClick={() => nav('/app/files')} />
-        <button onClick={rename} className="group flex min-w-0 items-center gap-2 rounded-xl px-2 py-1 hover:bg-fg/5">
+        <button onClick={rename} className="group flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1 text-left hover:bg-fg/5 sm:flex-initial">
           <span className="text-xl">{wb.emoji ?? '📄'}</span>
           <span className="font-display truncate text-[17px] font-bold tracking-tight md:text-[19px]">{wb.name}</span>
           <Pencil className="size-3.5 opacity-0 transition group-hover:opacity-50" />
         </button>
         <span className="hidden text-[12px] text-faint sm:inline" aria-live="polite">{dirty ? 'Saving…' : 'Saved on this device'}</span>
         {unverifiedCount > 0 && <Pill tone="warn"><AlertTriangle className="size-3" /> {unverifiedCount} to check</Pill>}
-        <div className="ml-auto flex items-center gap-2">
-          <GlassButton size="md" icon={<FormInput />} iconPosition="start" onClick={() => nav(`/app/w/${wb.id}/form?sheet=${sheet.id}`)} className="hidden sm:inline-flex">Form</GlassButton>
-          <GlassButton size="md" aria-label="Form entry" icon={<FormInput />} className="w-10 !px-0 sm:hidden" onClick={() => nav(`/app/w/${wb.id}/form?sheet=${sheet.id}`)} />
+        <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:gap-1.5">
+          {!narrow && <GlassButton size="md" icon={<FormInput />} iconPosition="start" onClick={() => nav(`/app/w/${wb.id}/form?sheet=${sheet.id}`)}>Form</GlassButton>}
           <GlassDropdownMenu>
             <GlassDropdownMenuTrigger aria-label="More actions" className="h-10 w-10 !px-0"><ChevronDown className="size-4" /></GlassDropdownMenuTrigger>
             <GlassDropdownMenuContent>
+              {narrow && <GlassDropdownMenuItem onSelect={() => nav(`/app/w/${wb.id}/form?sheet=${sheet.id}`)}><FormInput /> Form entry</GlassDropdownMenuItem>}
               <GlassDropdownMenuItem onSelect={() => nav(`/app/doctor?w=${wb.id}`)}><Stethoscope /> Check with Excel Doctor</GlassDropdownMenuItem>
               <GlassDropdownMenuItem onSelect={() => nav(`/app/analytics?w=${wb.id}`)}><Sparkles /> Analytics & insights</GlassDropdownMenuItem>
               <GlassDropdownMenuItem onSelect={() => nav(`/app/history?w=${wb.id}`)}><History /> Version history</GlassDropdownMenuItem>
@@ -387,7 +390,7 @@ export default function Editor() {
       ) : null}
 
       {/* Toolbar */}
-      <div className="no-print flex items-center gap-2 overflow-x-auto border-b border-line px-3 py-2 no-scrollbar md:px-5">
+      <div className="no-print flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 md:flex-nowrap md:px-5">
         <GlassButtonGroup aria-label="Edit" size="md" className="bg-[#FFFAF3]/80 text-[#28090C] dark:bg-[#2f070b]/80 dark:text-[#FFF0DC]">
           <GlassButtonGroupItem aria-label="Add record" onClick={addRecord}><Rows3 /></GlassButtonGroupItem>
           <GlassButtonGroupItem aria-label="Add column" onClick={addColumn}><Columns3 /></GlassButtonGroupItem>
@@ -398,11 +401,13 @@ export default function Editor() {
           <GlassButtonGroupSeparator />
           <GlassButtonGroupItem aria-label="Toggle the side panel" onClick={() => setPanel(panel ? null : activeRow ? { kind: 'record', rowId: activeRow.id } : { kind: 'column', colId: (activeCol ?? sheet.columns[0]).id })}><PanelRight /></GlassButtonGroupItem>
         </GlassButtonGroup>
-        <div className="relative ml-1 min-w-[160px] flex-1 md:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this sheet" aria-label="Search this sheet" className="field !h-10 !rounded-full pl-9" />
+        <div className="flex min-w-0 basis-full items-center gap-2 md:ml-1 md:basis-auto md:flex-1">
+          <div className="relative min-w-0 flex-1 md:max-w-xs">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this sheet" aria-label="Search this sheet" className="field !h-10 !rounded-full pl-9" />
+          </div>
+          <AdaptiveTabs<'grid' | 'cards'> aria-label="View" size="md" value={view} onValueChange={setView} options={[{ value: 'grid', label: narrow ? '' : 'Grid', 'aria-label': 'Grid', icon: <Table2 /> }, { value: 'cards', label: narrow ? '' : 'Cards', 'aria-label': 'Cards', icon: <LayoutList /> }]} className="ml-auto w-auto shrink-0" />
         </div>
-        <GlassTabs<'grid' | 'cards'> aria-label="View" size="md" value={view} onValueChange={setView} options={[{ value: 'grid', label: 'Grid', icon: <Table2 /> }, { value: 'cards', label: 'Cards', icon: <LayoutList /> }]} className="ml-auto shrink-0" />
       </div>
 
       {/* Active filters + selection bar */}

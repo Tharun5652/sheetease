@@ -20,6 +20,7 @@
     "test:e2e:ai": "node e2e/ai.mjs",
     "test:e2e:ai-studio": "node e2e/ai-studio.mjs",
     "test:e2e:tabs": "node e2e/tabs.mjs",
+    "test:e2e:mobile": "node e2e/mobile-strict.mjs",
     "test:e2e:responsive": "node e2e/responsive.mjs",
     "ai:dataset": "node scripts/ai.mjs dataset ai",
     "ai:eval": "node scripts/ai.mjs eval ai && node scripts/ai.mjs challenge3 ai"

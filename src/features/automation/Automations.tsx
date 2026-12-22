@@ -1,11 +1,12 @@
 import { GripVertical, History, Play, Plus, Sparkles, Trash2, Workflow, X, GraduationCap, SlidersHorizontal } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassSelect } from '@/components/shared/Select'
 import { GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger } from '@/components/liquid-glass/glass-accordion'
 import { db } from '@/database/db'
 import { runRecipe, STEP_LABEL } from '@/services/workflows'
@@ -30,8 +31,8 @@ export default function Automations() {
   return (
     <div>
       <PageHeader eyebrow="Automations" title="Teach Once, Work Forever" subtitle="Turn the steps you repeat into a recipe you run with one tap. Recipes only use actions you can see and undo: versions, Excel Doctor’s safe fixes, exports and backups." />
-      <div className="no-scrollbar -mx-1 mb-6 overflow-x-auto px-1">
-        <GlassTabs<Tab> aria-label="Automations" size="lg" value={tab} onValueChange={setTab} options={[{ value: 'recipes', label: 'My recipes', icon: <Workflow /> }, { value: 'teach', label: 'Teach Once', icon: <GraduationCap /> }, { value: 'library', label: 'Library', icon: <Sparkles /> }, { value: 'profiles', label: 'Export profiles', icon: <SlidersHorizontal /> }]} />
+      <div className="mb-6 min-w-0">
+        <AdaptiveTabs<Tab> aria-label="Automations" size="lg" value={tab} onValueChange={setTab} options={[{ value: 'recipes', label: 'My recipes', icon: <Workflow /> }, { value: 'teach', label: 'Teach Once', icon: <GraduationCap /> }, { value: 'library', label: 'Library', icon: <Sparkles /> }, { value: 'profiles', label: 'Export profiles', icon: <SlidersHorizontal /> }]} />
       </div>
       {tab === 'recipes' ? <Recipes /> : tab === 'teach' ? <Teach onSaved={() => setTab('recipes')} /> : tab === 'library' ? <Library onAdded={() => setTab('recipes')} /> : <Profiles />}
     </div>

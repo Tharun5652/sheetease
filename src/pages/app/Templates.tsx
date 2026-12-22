@@ -1,7 +1,8 @@
 import { ArrowRight } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassButton } from '@/components/liquid-glass'
 import { TEMPLATES, type Template } from '@/engines/templates'
 import { createWorkbook, logActivity } from '@/database/repo'
 import { localiseSheets } from '@/engines/translator'
@@ -43,8 +44,8 @@ export default function Templates() {
   return (
     <div>
       <PageHeader eyebrow="Template library" title="Start with a proven layout" subtitle="Each template has the right columns, choices, validation and calculations. Use it as it is, or change any column after." />
-      <div className="no-scrollbar -mx-1 mb-6 overflow-x-auto px-1">
-        <GlassTabs<Cat> aria-label="Template category" size="md" value={cat} onValueChange={setCat} options={cats.map((c) => ({ value: c, label: c }))} />
+      <div className="mb-6 min-w-0">
+        <AdaptiveTabs<Cat> aria-label="Template category" size="md" value={cat} onValueChange={setCat} options={cats.map((c) => ({ value: c, label: c }))} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((t, i) => {

@@ -84,7 +84,9 @@ export function createAuth(env: Env) {
       },
     },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
-    rateLimit: { enabled: true, storage: 'database', window: 60, max: 60, customRules: { '/sign-in/email': { window: 60, max: 8 }, '/sign-up/email': { window: 300, max: 5 }, '/request-password-reset': { window: 300, max: 3 } } },
+    // Reading the session isn't limited: every page load asks for it, and a refusal made the app
+    // look signed out after about 60 page loads a minute. Each limited call also costs a D1 write.
+    rateLimit: { enabled: true, storage: 'database', window: 60, max: 60, customRules: { '/get-session': false, '/sign-in/email': { window: 60, max: 8 }, '/sign-up/email': { window: 300, max: 5 }, '/request-password-reset': { window: 300, max: 3 } } },
     advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] }, cookiePrefix: 'sheetease', useSecureCookies: env.BETTER_AUTH_URL.startsWith('https://') },
     databaseHooks: {
       user: {

@@ -1,9 +1,10 @@
 // Beta programme: welcome and onboarding, bug reports with the fields testers need, ratings,
 // known issues, changelog, roadmap, and the tester's own reports with their status.
 import { Bug, CheckCircle2, ImagePlus, ListChecks, Map, Megaphone, Send, Star, X } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { GlassActionButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassActionButton } from '@/components/liquid-glass'
 import { notify } from '@/components/shared/notify'
 import { Turnstile } from '@/components/shared/Turnstile'
 import { PageHeader, Pill } from '@/components/shared/ui'
@@ -59,7 +60,7 @@ export default function Beta() {
   return (
     <div className="max-w-3xl space-y-6">
       <PageHeader eyebrow={`Public beta · v${APP_VERSION}`} title="SheetEase Beta Programme" subtitle="Thank you for testing. Tell us what breaks and what you need; every report is read." />
-      <div className="overflow-x-auto no-scrollbar"><GlassTabs<Tab> aria-label="Beta sections" size="sm" value={tab} onValueChange={setTab} options={tabs} /></div>
+      <AdaptiveTabs<Tab> aria-label="Beta sections" size="sm" value={tab} onValueChange={setTab} options={tabs} />
       {online === false && tab !== 'welcome' && tab !== 'bug' && tab !== 'rate' && <p className="text-[12.5px] text-faint">Showing the notes that came with this version (the server could not be reached).</p>}
       {tab === 'welcome' && <Welcome go={setTab} />}
       {tab === 'bug' && <BugForm />}

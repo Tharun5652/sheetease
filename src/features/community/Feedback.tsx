@@ -1,6 +1,7 @@
 import { Bug, Heart, Lightbulb, MessageSquare, Send } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useState } from 'react'
-import { GlassActionButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassActionButton } from '@/components/liquid-glass'
 import { notify } from '@/components/shared/notify'
 import { Turnstile } from '@/components/shared/Turnstile'
 import { PageHeader } from '@/components/shared/ui'
@@ -39,7 +40,7 @@ export default function Feedback() {
       <PageHeader eyebrow="Feedback" title="Tell us what to fix or build" subtitle="Bug reports and ideas go straight to the SheetEase team." />
       {!avail.allowed ? <p className="panel p-5 text-[14px] text-muted">{avail.reason}</p> : (
         <form className="panel space-y-4 p-5" onSubmit={(e) => e.preventDefault()}>
-          <GlassTabs<Kind> aria-label="Type" size="md" value={kind} onValueChange={setKind} options={[{ value: 'bug', label: 'Bug', icon: <Bug /> }, { value: 'idea', label: 'Idea', icon: <Lightbulb /> }, { value: 'praise', label: 'Praise', icon: <Heart /> }, { value: 'other', label: 'Other', icon: <MessageSquare /> }]} />
+          <AdaptiveTabs<Kind> aria-label="Type" size="md" value={kind} onValueChange={setKind} options={[{ value: 'bug', label: 'Bug', icon: <Bug /> }, { value: 'idea', label: 'Idea', icon: <Lightbulb /> }, { value: 'praise', label: 'Praise', icon: <Heart /> }, { value: 'other', label: 'Other', icon: <MessageSquare /> }]} />
           <label className="block text-[14px] font-medium">
             {kind === 'bug' ? 'What happened, and what did you expect?' : 'Your message'}
             <textarea className="field mt-1.5 !h-36 py-3" value={message} maxLength={4000} onChange={(e) => setMessage(e.target.value)} placeholder={kind === 'bug' ? 'I tapped Export on my phone and nothing downloaded…' : ''} />

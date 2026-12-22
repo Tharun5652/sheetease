@@ -1,9 +1,10 @@
 import { BadgeCheck, CloudOff, Download, KeyRound, LogOut, Mail, MonitorSmartphone, ShieldCheck, Sparkles, Trash2, UserRound } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { GlassActionButton, GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
+import { GlassInput } from '@/components/shared/Input'
+import { GlassSelect } from '@/components/shared/Select'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { confirm } from '@/components/shared/Confirm'
 import { notify } from '@/components/shared/notify'
@@ -105,7 +106,7 @@ export function SignInPanel({ compact = false }: { compact?: boolean }) {
       </div>
       {config && (!config.auth.google || !config.auth.github) && <p className="text-[12px] text-faint">{[!config.auth.google && 'Google', !config.auth.github && 'GitHub'].filter(Boolean).join(' and ')} sign-in isn’t set up on this server yet.</p>}
       <div className="flex items-center gap-3 text-[12px] text-faint"><span className="h-px flex-1 bg-line" /> or with email <span className="h-px flex-1 bg-line" /></div>
-      <GlassTabs<'up' | 'in'> aria-label="Account" size="md" value={mode} onValueChange={setMode} options={[{ value: 'up', label: 'Create account' }, { value: 'in', label: 'Sign in' }]} />
+      <AdaptiveTabs<'up' | 'in'> aria-label="Account" size="md" value={mode} onValueChange={setMode} options={[{ value: 'up', label: 'Create account' }, { value: 'in', label: 'Sign in' }]} />
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit() }}>
         {mode === 'up' && <label className="block text-[14px] font-medium">Your name<input className="field mt-1.5" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>}
         <label className="block text-[14px] font-medium">Email<input className="field mt-1.5" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>

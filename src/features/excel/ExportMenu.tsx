@@ -31,8 +31,8 @@ export function ExportMenu({ wb, sheet }: { wb: Workbook; sheet: Sheet }) {
   return (
     <>
       <GlassMenu>
-        <GlassMenuTrigger className="h-10 px-4 text-sm bg-[#790B13] text-[#FFF0DC]">
-          <Download className="size-4" /> Export
+        <GlassMenuTrigger aria-label="Export" className="h-10 shrink-0 px-3 text-sm bg-[#790B13] text-[#FFF0DC] min-[400px]:px-4">
+          <Download className="size-4" /> <span className="max-[399px]:sr-only">Export</span>
         </GlassMenuTrigger>
         <GlassMenuContent side="bottom" align="end">
           <GlassMenuItem onSelect={() => xlsx()}><FileSpreadsheet /> Excel workbook (.xlsx)</GlassMenuItem>

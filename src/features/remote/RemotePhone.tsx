@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Check, Send, Undo2, Unplug } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassSelect } from '@/components/shared/Select'
 import { LogoMark } from '@/components/shared/Logo'
 import { preparePhoto } from '@/services/photos'
 import { joinRemote, type Channel, type Msg, type RemoteSheet } from '@/services/remote'

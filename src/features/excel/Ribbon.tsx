@@ -133,14 +133,14 @@ export function Ribbon(p: RibbonProps) {
 
   return (
     <div className="no-print border-b border-line bg-bg/70" data-testid="ribbon">
-      <div className="flex items-center gap-2 overflow-x-auto px-3 pt-1.5 no-scrollbar md:px-5">
+      <div className="flex items-center gap-2 overflow-x-auto px-3 pt-1.5 no-scrollbar md:px-5" data-hscroll>
         <GlassTabs<RibbonTab> aria-label="Ribbon" size="sm" value={tab} onValueChange={setTab} options={tabs} className="shrink-0" />
-        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <div className="sticky right-0 ml-auto flex shrink-0 items-center gap-0.5 rounded-full bg-bg/90 pl-1 backdrop-blur">
           <Btn label="Undo (Ctrl+Z)" icon={<Undo2 />} onClick={p.undo} disabled={!p.canUndo} />
           <Btn label="Redo (Ctrl+Y)" icon={<Redo2 />} onClick={p.redo} disabled={!p.canRedo} />
         </div>
       </div>
-      <div className="flex min-h-[58px] items-stretch overflow-x-auto px-2 py-1.5 no-scrollbar md:px-4" role="toolbar" aria-label={`${tabs.find((t) => t.value === tab)?.label} tools`}>
+      <div className="flex min-h-[58px] items-stretch overflow-x-auto px-2 py-1.5 no-scrollbar md:px-4" data-hscroll role="toolbar" aria-label={`${tabs.find((t) => t.value === tab)?.label} tools`}>
         {tab === 'file' && (
           <>
             <RGroup title="Save as">

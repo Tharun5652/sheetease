@@ -1,9 +1,10 @@
 import { Bot, Brain, Check, FilePlus2, MessageSquareText, Mic, Send, Sigma, Sparkles, Table2, X } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassSelect } from '@/components/shared/Select'
 import { db } from '@/database/db'
 import { createWorkbook, newSheet, logActivity } from '@/database/repo'
 import { parseEntry } from '@/engines/command'
@@ -47,8 +48,8 @@ export default function Assistant() {
         subtitle="Say what you want in English, Kannada, Hindi or a mix. SheetEase shows what it understood and exactly what will change, and does nothing until you confirm. It runs on this device, works offline and needs no paid AI service."
       />
       <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
-          <GlassTabs<Tab> aria-label="Assistant" size="lg" value={tab} onValueChange={setTab} options={[
+        <div className="min-w-0">
+          <AdaptiveTabs<Tab> aria-label="Assistant" size="lg" value={tab} onValueChange={setTab} options={[
             { value: 'do', label: 'Ask SheetEase', icon: <Brain /> },
             { value: 'enter', label: 'Add records', icon: <MessageSquareText /> },
             { value: 'ask', label: 'Ask', icon: <Bot /> },

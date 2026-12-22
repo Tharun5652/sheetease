@@ -1,9 +1,10 @@
 import { Barcode, Camera, FileScan, ImagePlus, Minus, Plus, Trash2, Check, ScanSearch } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassSelect } from '@/components/shared/Select'
 import { CameraSheet } from './CameraSheet'
 import { PhotoMatch } from './PhotoMatch'
 import { TextToRecords } from './TextToRecords'
@@ -27,7 +28,7 @@ export default function Capture() {
     <div>
       <PageHeader eyebrow="Scan & Capture" title="Capture now, organise later" subtitle="Take several photos in a row, count stock by scanning barcodes, or read a printed list into rows. Everything is processed on this device." />
       <div className="mb-6">
-        <GlassTabs<Mode> aria-label="Capture mode" size="lg" value={mode} onValueChange={setMode} options={[{ value: 'photos', label: 'Photos', icon: <Camera /> }, { value: 'barcode', label: 'Barcodes', icon: <Barcode /> }, { value: 'document', label: 'Document', icon: <FileScan /> }, { value: 'match', label: 'Find match', icon: <ScanSearch /> }]} />
+        <AdaptiveTabs<Mode> aria-label="Capture mode" size="lg" value={mode} onValueChange={setMode} options={[{ value: 'photos', label: 'Photos', icon: <Camera /> }, { value: 'barcode', label: 'Barcodes', icon: <Barcode /> }, { value: 'document', label: 'Document', icon: <FileScan /> }, { value: 'match', label: 'Find match', icon: <ScanSearch /> }]} />
       </div>
       {mode === 'photos' ? <PhotoQueue /> : mode === 'barcode' ? <BarcodeCount /> : mode === 'match' ? <PhotoMatch /> : <DocumentReader />}
     </div>

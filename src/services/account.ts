@@ -37,9 +37,12 @@ export const useAccount = create<AccountState>((set) => ({
     try {
       const [config, session] = await Promise.all([
         api<ServerConfig>('/config'),
-        authClient.getSession().then((r) => (r.data?.user as AccountUser | undefined) ?? null).catch(() => null),
+        // undefined = the check itself failed (busy server, flaky network): that is not a sign-out,
+        // so the account already known on this device stays signed in until the next check.
+        authClient.getSession().then((r) => (r.error ? undefined : ((r.data?.user as AccountUser | undefined) ?? null))).catch(() => undefined),
       ])
-      const next = { hasBackend: true, user: session, config }
+      const user = session === undefined ? (useAccount.getState().user ?? readCache().user ?? null) : session
+      const next = { hasBackend: true, user, config }
       localStorage.setItem(CACHE, JSON.stringify(next))
       set({ ...next, status: 'ready' })
     } catch {

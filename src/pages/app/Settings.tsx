@@ -1,9 +1,11 @@
 import { Trash2 } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
+import { currentGlass, glassPref, setGlassPref, type GlassPref } from '@/services/glassMode'
 import { useEffect, useState } from 'react'
-import { GlassTabs } from '@/components/liquid-glass'
+
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassSelect } from '@/components/shared/Select'
 import { db, storageEstimate } from '@/database/db'
 import { resolvedTheme, useUI, type Lang, type ThemePref } from '@/store/ui'
 import { confirm } from '@/components/shared/Confirm'
@@ -35,9 +37,10 @@ export default function Settings() {
       <PageHeader eyebrow="Settings" title="Make SheetEase yours" />
       <section className="panel space-y-5 p-5">
         <h2 className="font-semibold">Appearance</h2>
-        <GlassTabs<ThemePref> aria-label="Theme" size="md" value={ui.theme} onValueChange={(t) => ui.set({ theme: t })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Automatic' }]} />
+        <AdaptiveTabs<ThemePref> aria-label="Theme" size="md" value={ui.theme} onValueChange={(t) => ui.set({ theme: t })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Automatic' }]} />
         <GlassSelect label="Language" className="w-full sm:w-72" value={ui.language} onValueChange={(v) => v && ui.set({ language: v as Lang })} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिंदी (Hindi)' }, { value: 'kn', label: 'ಕನ್ನಡ (Kannada)' }]} />
         <p className="text-[12px] text-faint">Hindi and Kannada cover navigation and common buttons; some screens are still in English.</p>
+        <GlassQuality />
         {sw('Lightweight mode', 'Fewer effects for older phones and computers', 'lightweight')}
         {sw('Reduce motion', 'Replace movement with simple fades', 'reduceMotion')}
         {sw('Accessibility mode', 'Larger text and controls', 'accessibility')}
@@ -60,6 +63,27 @@ export default function Settings() {
         <p className="text-[14px] text-muted">SheetEase uses {formatBytes(usage)}. Nothing is sent anywhere unless you export, share or turn on text reading or voice.</p>
         <button className="btn-plain text-danger" onClick={wipe}><Trash2 className="size-4" /> Delete all local data</button>
       </section>
+    </div>
+  )
+}
+
+const GLASS_WHY: Record<string, string> = {
+  chosen: 'Your choice.',
+  'no-webgl2': 'This browser has no WebGL2, so simple glass is used.',
+  'reduced-transparency': 'Your device asks for reduced transparency.',
+  'lite-mode': 'Lightweight mode is on.',
+  ios: 'iPhone and iPad start with simple glass, which always draws correctly. Choose Full to try refraction.',
+  'context-lost': 'The graphics context was lost earlier in this tab, so simple glass is used for now.',
+  ok: 'Full refraction is on.',
+}
+function GlassQuality() {
+  const [pref, setPref] = useState<GlassPref>(glassPref())
+  const now = currentGlass()
+  return (
+    <div className="space-y-2">
+      <p className="text-[14px] font-medium">Glass quality</p>
+      <AdaptiveTabs<GlassPref> aria-label="Glass quality" size="md" value={pref} onValueChange={(v) => { setPref(v); setGlassPref(v); location.reload() }} options={[{ value: 'auto', label: 'Automatic' }, { value: 'full', label: 'Full refraction' }, { value: 'simple', label: 'Simple glass' }]} />
+      <p className="text-[12.5px] text-muted" data-testid="glass-status">Now: {now.mode === 'full' ? 'full refraction' : 'simple glass'}. {GLASS_WHY[now.reason]}</p>
     </div>
   )
 }

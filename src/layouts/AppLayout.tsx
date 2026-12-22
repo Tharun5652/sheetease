@@ -1,10 +1,10 @@
-import { Bell, ChevronsLeft, ChevronsRight, Cloud, FilePlus2, Home, LayoutGrid, Menu as MenuIcon, Plus, Search, Shield, Sparkles, Upload, Camera, LayoutTemplate, MessageSquareText, X } from 'lucide-react'
+import { Bell, ChevronsLeft, ChevronsRight, Cloud, FilePlus2, Home, LayoutGrid, Menu as MenuIcon, Plus, Search, Shield, Sparkles, Upload, Camera, LayoutTemplate, MessageSquareText, X, ClipboardList, FileBarChart } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass'
+import { GlassButton } from '@/components/liquid-glass'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverDescription, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { Wordmark, LogoMark } from '@/components/shared/Logo'
@@ -178,7 +178,7 @@ function MobileHeader({ onSearch }: { onSearch: () => void }) {
   )
 }
 
-function MobileNav({ onCreate }: { onCreate: () => void }) {
+function MobileNav({ onCreate, createOpen }: { onCreate: () => void; createOpen: boolean }) {
   const { t } = useTranslation()
   const loc = useLocation()
   const nav = useNavigate()
@@ -189,25 +189,45 @@ function MobileNav({ onCreate }: { onCreate: () => void }) {
     { key: 'ai', to: '/app/assistant', icon: <Sparkles />, match: (p: string) => p.startsWith('/app/assistant') },
     { key: 'more', to: '/app/more', icon: <MenuIcon />, match: (p: string) => !['/app', '/app/files', '/app/assistant'].includes(p) && !p.startsWith('/app/w/') && !p.startsWith('/app/files') },
   ]
+  const activeIndex = items.findIndex((it) => it.match(loc.pathname))
   return (
-    <nav aria-label="Main" className={cn('no-print fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(12px+var(--safe-bottom))] wide:hidden', loc.pathname.startsWith('/app/w/') && 'short:hidden')}>
-      <GlassButtonGroup aria-label="Main navigation" size="lg" className="bg-[#FFFAF3]/80 text-[#28090C] shadow-lift dark:bg-[#2f070b]/80 dark:text-[#FFF0DC]">
+    <nav aria-label="Main" className={cn('no-print fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(10px,var(--safe-bottom))] wide:hidden', loc.pathname.startsWith('/app/w/') && 'short:hidden')}>
+      <div className="nav-glass relative grid w-full max-w-[440px] grid-cols-5 rounded-[26px] p-1.5">
+        {/* The selected-tab bead glides between tabs (a spring-like curve; still with reduced motion). */}
+        {activeIndex >= 0 && (
+          <span
+            aria-hidden
+            className="nav-bead pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-[20px] motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.34,1.4,0.64,1)]"
+            style={{ width: 'calc((100% - 12px) / 5)', transform: `translateX(${activeIndex * 100}%)` }}
+          />
+        )}
         {items.map((it) => {
           const active = it.match(loc.pathname)
+          const create = it.key === 'create'
           return (
-            <GlassButtonGroupItem
+            <button
               key={it.key}
+              type="button"
               aria-label={t('nav.' + it.key)}
               aria-current={active ? 'page' : undefined}
-              onClick={() => (it.key === 'create' ? onCreate() : nav(it.to))}
-              className={cn('flex !h-12 w-[62px] flex-col items-center justify-center gap-0.5 !px-0 text-[10px] font-semibold', active && 'text-[#A83B43]', it.key === 'create' && 'text-[#790B13] dark:text-[#E08A8F]')}
+              aria-expanded={create ? createOpen : undefined}
+              aria-haspopup={create ? 'menu' : undefined}
+              onClick={() => (create ? onCreate() : nav(it.to))}
+              className={cn(
+                'press relative z-10 flex h-[52px] min-w-0 flex-col items-center justify-center gap-[3px] rounded-[20px] text-[10.5px] leading-none font-semibold tracking-[0.01em] transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-[#A83B43]',
+                active ? 'text-[#790B13] dark:text-[#FFD9DC]' : 'text-[#28090C]/70 dark:text-[#FFF0DC]/75',
+              )}
             >
-              <span className={cn('[&_svg]:size-[20px]', active && 'scale-110 transition-transform')}>{it.icon}</span>
-              <span>{it.key === 'files' ? t('nav.filesShort') : t('nav.' + it.key)}</span>
-            </GlassButtonGroupItem>
+              {create ? (
+                <span className={cn('grid size-[30px] place-items-center rounded-full bg-[#790B13] text-[#FFF0DC] shadow-[0_4px_12px_-2px_rgba(121,11,19,0.55),inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform duration-300 [&_svg]:size-[18px]', createOpen && 'rotate-45')}>{it.icon}</span>
+              ) : (
+                <span className={cn('grid h-[30px] place-items-center transition-transform duration-300 [&_svg]:size-[22px] [&_svg]:stroke-[1.9]', active && '-translate-y-px')}>{it.icon}</span>
+              )}
+              <span className="max-w-full truncate px-0.5">{it.key === 'files' ? t('nav.filesShort') : t('nav.' + it.key)}</span>
+            </button>
           )
         })}
-      </GlassButtonGroup>
+      </div>
     </nav>
   )
 }
@@ -226,21 +246,29 @@ function MobileSearch({ open, onClose }: { open: boolean; onClose: () => void })
 
 function CreateSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate()
-  const go = (k: Parameters<typeof quickCreate>[1]) => { onClose(); void quickCreate(nav, k) }
-  const opts: { k: Parameters<typeof quickCreate>[1]; icon: ReactNode; title: string; sub: string }[] = [
-    { k: 'capture', icon: <Camera />, title: 'Scan & capture', sub: 'Photo, barcode or a document' },
-    { k: 'sentence', icon: <MessageSquareText />, title: 'Say or type it', sub: '“5 teddy bears at 499, damaged”' },
-    { k: 'template', icon: <LayoutTemplate />, title: 'From a template', sub: 'Stock, sales, expenses, attendance…' },
-    { k: 'blank', icon: <FilePlus2 />, title: 'Blank workbook', sub: 'Start with your own columns' },
-    { k: 'import', icon: <Upload />, title: 'Import Excel / CSV', sub: 'Your original file is kept unchanged' },
+  const run = (fn: () => void) => { onClose(); fn() }
+  const opts: { id: string; icon: ReactNode; title: string; sub: string; go: () => void }[] = [
+    { id: 'blank', icon: <FilePlus2 />, title: 'New spreadsheet', sub: 'Start with your own columns', go: () => void quickCreate(nav, 'blank') },
+    { id: 'import', icon: <Upload />, title: 'Import Excel', sub: '.xlsx or .csv, original kept unchanged', go: () => void quickCreate(nav, 'import') },
+    { id: 'scan', icon: <Camera />, title: 'Scan document', sub: 'Photo, barcode or a printed page', go: () => void quickCreate(nav, 'capture') },
+    { id: 'form', icon: <ClipboardList />, title: 'Create form', sub: 'Collect records with a simple form', go: () => nav('/app/forms') },
+    { id: 'ai', icon: <Sparkles />, title: 'Generate using AI', sub: 'Say what you need, in any language', go: () => nav('/app/assistant') },
+    { id: 'report', icon: <FileBarChart />, title: 'Create report', sub: 'Ask SheetEase to set up a report', go: () => nav('/app/assistant?ask=' + encodeURIComponent('Create a monthly sales report')) },
+    { id: 'template', icon: <LayoutTemplate />, title: 'Use template', sub: 'Stock, sales, expenses, attendance…', go: () => void quickCreate(nav, 'template') },
   ]
   return (
     <BottomSheet open={open} onClose={onClose} title="Create">
-      <div className="grid gap-2 pb-2">
-        {opts.map((o) => (
-          <button key={o.k} onClick={() => go(o.k)} className="press flex items-center gap-4 rounded-2xl border border-line bg-bg/40 p-4 text-left">
-            <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary [&_svg]:size-5">{o.icon}</span>
-            <span><span className="block font-semibold">{o.title}</span><span className="block text-[13px] text-muted">{o.sub}</span></span>
+      <div role="menu" aria-label="Create" className="grid grid-cols-1 gap-2 pb-2 min-[400px]:grid-cols-2">
+        {opts.map((o, i) => (
+          <button
+            key={o.id}
+            role="menuitem"
+            onClick={() => run(o.go)}
+            style={{ animationDelay: `${i * 35}ms` }}
+            className={cn('create-item press flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-bg/40 p-3.5 text-left', i === opts.length - 1 && 'min-[400px]:col-span-2')}
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary [&_svg]:size-5">{o.icon}</span>
+            <span className="min-w-0"><span className="block text-[15px] leading-tight font-semibold">{o.title}</span><span className="block text-[12.5px] leading-snug text-muted">{o.sub}</span></span>
           </button>
         ))}
       </div>
@@ -297,7 +325,10 @@ export default function AppLayout() {
   }, [hasBackend, onboarded])
   const editor = loc.pathname.startsWith('/app/w/')
   return (
-    <div className="flex min-h-dvh">
+    // overflow-x: clip only trims paint: each Liquid Glass control draws its refraction on a
+    // canvas a little larger than itself, and near the screen edge that halo widened the page
+    // (the sideways drift on iPhone). Layout overflow is tested separately (e2e/mobile-strict.mjs).
+    <div data-app-root className="flex min-h-dvh [overflow-x:clip]">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
@@ -309,14 +340,14 @@ export default function AppLayout() {
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? undefined : { opacity: 0, y: -4 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className={cn('min-w-0 flex-1', editor ? '' : 'mx-auto w-full max-w-[1280px] px-4 pt-6 pb-32 wide:px-8 wide:pt-8 wide:pb-12')}
+            className={cn('min-w-0 flex-1', editor ? '' : 'mx-auto w-full max-w-[1280px] px-4 pt-6 pb-[calc(108px+var(--safe-bottom))] wide:px-8 wide:pt-8 wide:pb-12')}
           >
             {!editor && <AnnouncementBar />}
             <Outlet />
           </motion.main>
         </AnimatePresence>
       </div>
-      <MobileNav onCreate={() => setCreate(true)} />
+      <MobileNav onCreate={() => setCreate((v) => !v)} createOpen={create} />
       <MobileSearch open={search} onClose={() => setSearch(false)} />
       <CreateSheet open={create} onClose={() => setCreate(false)} />
       {askConsent && <ConsentCard onDone={async (ok) => { setAskConsent(false); await setConsent(ok) }} />}

@@ -1,8 +1,9 @@
 import { ArrowRight, Barcode, Bot, Camera, Check, Download, FileSpreadsheet, GraduationCap, HardDriveDownload, Lock, Mic, ShieldCheck, Sparkles, Stethoscope, Store, Workflow, Wrench, X, Briefcase, School, History, WifiOff } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { motion, useScroll, useTransform } from 'motion/react'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { GlassActionButton, GlassBadge, GlassButton, GlassCard, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass'
+import { GlassActionButton, GlassBadge, GlassButton, GlassCard, GlassSlideToConfirm } from '@/components/liquid-glass'
 import { Wordmark, LogoMark } from '@/components/shared/Logo'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { notify } from '@/components/shared/notify'
@@ -267,7 +268,7 @@ function Flow() {
           <p className="eyebrow mb-3">From four apps to one flow</p>
           <h2 className="font-display text-[34px] leading-[1.08] font-extrabold tracking-[-0.035em] md:text-[48px]">Scan → Capture → Confirm → Export.</h2>
           <p className="mt-4 text-[17px] text-muted">A damaged-stock report used to mean opening a workbook, typing details, moving and resizing photos, calculating losses and formatting. Now it’s four simple actions.</p>
-          <div className="mt-8"><GlassTabs<typeof step> aria-label="Steps" size="lg" value={step} onValueChange={setStep} options={[{ value: 'capture', label: 'Capture' }, { value: 'check', label: 'Check' }, { value: 'generate', label: 'Generate' }]} /></div>
+          <div className="mt-8"><AdaptiveTabs<typeof step> aria-label="Steps" size="lg" value={step} onValueChange={setStep} options={[{ value: 'capture', label: 'Capture' }, { value: 'check', label: 'Check' }, { value: 'generate', label: 'Generate' }]} /></div>
         </div>
         <div data-reveal className="relative overflow-hidden rounded-[32px] bg-[#450609] p-8 text-[#FFF0DC] md:p-10">
           <div aria-hidden className="drift absolute -right-16 -bottom-16 size-72 rounded-full bg-[#A83B43] blur-3xl" />

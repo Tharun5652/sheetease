@@ -31,6 +31,25 @@ All browser suites ran against `wrangler dev` (`BASE_URL=http://127.0.0.1:8787`,
 - `e2e/admin.mjs` (13): Super Admin access on desktop and mobile: the sign-in gate for guests and normal users, 401/403 from every admin API, no self-promotion or feature-switch changes, owner set-up code (unconfirmed and wrong codes grant nothing, confirmed code opens the control room, set-up then closes), admin control room usable at phone width without sideways scrolling. Live run 21 Dec 2026: 13/13.
 - API (21 new checks): structured bug reports, screenshot type check and admin-only access, ratings, My reports, six bug statuses, beta notes (post, hide, admin-only), Platform Health, Cost Shield pause and resume, Super Admin not granted to a verified email with only a password.
 
+## Mobile layout (`e2e/mobile-strict.mjs`, since 5.0)
+
+`npm run test:e2e:mobile` (needs the local stack). Signs in as a test Super Admin and opens 25 app
+screens, all 12 Super Admin sections and all 6 AI Control Centre screens at 320, 360, 375, 390, 414,
+430 and 768 px. A screen fails when:
+
+- the page can scroll sideways;
+- a button, link, field, tab or switch sits partly outside the screen (only the spreadsheet grid,
+  the ribbon and data tables marked `data-hscroll` may scroll sideways on purpose);
+- content (not the decorative glass canvases) reaches past the screen edge;
+- scrolled to the end, a control is hidden under the floating bottom bar.
+
+Why the earlier responsive audit missed the iPhone problems: with phone emulation on, Chromium widens
+the page's layout viewport to fit overflowing content, so `window.innerWidth` grew with the overflow
+and nothing looked wider than the screen. The strict test measures against
+`document.documentElement.clientWidth` and checks each control. It runs in Chromium only: WebKit
+(Safari's engine) is not installed in the build environment, and no real iPhone was available.
+`SHOTS=dir` saves screenshots at 320, 390 and 768 px.
+
 ## Unit tests (`src/tests/`)
 
 - `engines.test.ts` (14, Phase 1): formulas, sentence parser, Excel Doctor, CSV safety, XLSX round trip, encrypted backups.

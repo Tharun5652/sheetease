@@ -1,10 +1,11 @@
 import { BarChart3, Table2 } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { GlassTabs } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+
+import { GlassSelect } from '@/components/shared/Select'
 import { db } from '@/database/db'
 import { computeSheet, formatValue } from '@/engines/formula'
 import { insightsFor } from '@/engines/insights'
@@ -68,7 +69,7 @@ export default function Analytics() {
             <section className="panel p-5">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="font-semibold">{m ? m.name : 'Records'} by {g?.name}</h2>
-                <GlassTabs<'chart' | 'table'> aria-label="View" size="sm" value={view} onValueChange={setView} options={[{ value: 'chart', label: 'Chart', icon: <BarChart3 /> }, { value: 'table', label: 'Table', icon: <Table2 /> }]} />
+                <AdaptiveTabs<'chart' | 'table'> aria-label="View" size="sm" value={view} onValueChange={setView} options={[{ value: 'chart', label: 'Chart', icon: <BarChart3 /> }, { value: 'table', label: 'Table', icon: <Table2 /> }]} />
               </div>
               {!g || !data.length ? <p className="py-10 text-center text-muted">Not enough data to chart.</p> : view === 'table' ? (
                 <table className="w-full text-[14px]"><thead className="text-left text-[12px] text-muted"><tr><th className="py-2">{g.name}</th><th className="py-2 text-right">{m?.name ?? 'Records'}</th></tr></thead><tbody className="divide-y divide-line">{data.map((d) => <tr key={d.name}><td className="py-2">{d.name}</td><td className="py-2 text-right tabular-nums">{fmt(d.value)}</td></tr>)}</tbody></table>

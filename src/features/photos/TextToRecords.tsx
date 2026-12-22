@@ -1,10 +1,11 @@
 // Review text read from a photo, PDF or pasted note before it becomes records.
 import { AlertTriangle, Check, FilePlus2, Rows3 } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassSelect } from '@/components/shared/Select'
 import { db } from '@/database/db'
 import { createWorkbook, logActivity, newColumn, newRow, newSheet } from '@/database/repo'
 import { parseEntry } from '@/engines/command'
@@ -62,7 +63,7 @@ export function TextToRecords({ lines, confidences, source, title, onDone }: { l
 
   return (
     <div className="space-y-4">
-      <GlassTabs<'table' | 'sheet'> aria-label="What to make" size="md" value={mode} onValueChange={setMode} options={[{ value: 'table', label: 'New table', icon: <FilePlus2 /> }, { value: 'sheet', label: 'Add to a sheet', icon: <Rows3 /> }]} />
+      <AdaptiveTabs<'table' | 'sheet'> aria-label="What to make" size="md" value={mode} onValueChange={setMode} options={[{ value: 'table', label: 'New table', icon: <FilePlus2 /> }, { value: 'sheet', label: 'Add to a sheet', icon: <Rows3 /> }]} />
       <div className="panel max-h-[40dvh] overflow-y-auto p-2">
         {text.map((l, i) => (
           <div key={i} className={cn('flex items-center gap-2 rounded-lg px-2 py-1', !keep[i] && 'opacity-40')}>

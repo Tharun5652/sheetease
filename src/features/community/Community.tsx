@@ -1,8 +1,9 @@
 import { ArrowUp, Download, Lightbulb, Search, Send, Trash2, Users } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassInput } from '@/components/shared/Input'
 import { notify } from '@/components/shared/notify'
 import { Empty, PageHeader, Pill, Skeleton } from '@/components/shared/ui'
 import { api, apiSend } from '@/services/api'
@@ -21,7 +22,7 @@ export default function Community() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Community" title="Made by people like you" subtitle="Free templates shared by other SheetEase users, and a board to vote on what we build next. Templates contain columns and rules only — never anyone’s records." />
-      <GlassTabs<Tab> aria-label="Community" size="md" value={tab} onValueChange={setTab} options={[{ value: 'templates', label: 'Templates' }, { value: 'ideas', label: 'Ideas & voting' }, ...(user ? [{ value: 'mine' as Tab, label: 'My submissions' }] : [])]} />
+      <AdaptiveTabs<Tab> aria-label="Community" size="md" value={tab} onValueChange={setTab} options={[{ value: 'templates', label: 'Templates' }, { value: 'ideas', label: 'Ideas & voting' }, ...(user ? [{ value: 'mine' as Tab, label: 'My submissions' }] : [])]} />
       {tab === 'templates' && (community.allowed ? <TemplateGallery signedIn={!!user} /> : <Unavailable reason={community.reason} />)}
       {tab === 'ideas' && (voting.allowed ? <Ideas signedIn={!!user} /> : <Unavailable reason={voting.reason} />)}
       {tab === 'mine' && user && <Mine />}
@@ -59,7 +60,7 @@ function TemplateGallery({ signedIn }: { signedIn: boolean }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="w-full max-w-sm"><GlassInput size="lg" start={<Search className="size-4" />} placeholder="Search templates" value={q} onValueChange={(v: string) => setQ(v)} aria-label="Search community templates" /></div>
-        <GlassTabs<'top' | 'new'> aria-label="Sort" size="sm" value={sort} onValueChange={setSort} options={[{ value: 'top', label: 'Most voted' }, { value: 'new', label: 'Newest' }]} />
+        <AdaptiveTabs<'top' | 'new'> aria-label="Sort" size="sm" value={sort} onValueChange={setSort} options={[{ value: 'top', label: 'Most voted' }, { value: 'new', label: 'Newest' }]} />
         <span className="ml-auto text-[13px] text-muted">Share your own from <Link to="/app/files" className="text-accent">Excel Files</Link> → ⋯ → Share as template</span>
       </div>
       {error && <p className="panel p-4 text-[14px] text-danger">{error}</p>}

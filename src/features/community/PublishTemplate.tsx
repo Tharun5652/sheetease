@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { create } from 'zustand'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassSelect } from '@/components/shared/Select'
 import { notify } from '@/components/shared/notify'
 import { featureState, useAccount } from '@/services/account'
 import { CATEGORIES, publishTemplate, workbookToDefinition } from '@/services/community'

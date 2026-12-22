@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Languages } from 'lucide-react'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassSelect } from '@/components/shared/Select'
 import { PageHeader } from '@/components/shared/ui'
 import { notify, errorMessage } from '@/components/shared/notify'
 import { db } from '@/database/db'
@@ -59,7 +60,7 @@ export default function Translator() {
           options={workbooks.flatMap((w) => w.sheets.map((s) => ({ value: `${w.id}:${s.id}`, label: `${w.emoji ?? '📄'} ${w.name} › ${s.name}` })))} />
         <div>
           <p className="mb-2 text-[14px] font-medium">Translate into</p>
-          <GlassTabs<Lang> aria-label="Target language" size="md" value={to} onValueChange={setTo} options={(['hi', 'kn', 'en'] as Lang[]).map((l) => ({ value: l, label: LANG_NAMES[l] }))} />
+          <AdaptiveTabs<Lang> aria-label="Target language" size="md" value={to} onValueChange={setTo} options={(['hi', 'kn', 'en'] as Lang[]).map((l) => ({ value: l, label: LANG_NAMES[l] }))} />
         </div>
         <div className="flex flex-wrap gap-4 text-[14px]">
           <label className="flex items-center gap-2"><input type="checkbox" checked={headers} onChange={(e) => setHeaders(e.target.checked)} /> Column headings</label>
@@ -67,7 +68,7 @@ export default function Translator() {
         </div>
         <div>
           <p className="mb-2 text-[14px] font-medium">Result</p>
-          <GlassTabs<'copy' | 'columns'> aria-label="Result" size="md" value={output} onValueChange={setOutput} options={[{ value: 'copy', label: 'A translated copy of the sheet' }, { value: 'columns', label: 'Translated columns beside the originals' }]} />
+          <AdaptiveTabs<'copy' | 'columns'> aria-label="Result" size="md" value={output} onValueChange={setOutput} options={[{ value: 'copy', label: 'A translated copy of the sheet' }, { value: 'columns', label: 'Translated columns beside the originals' }]} />
         </div>
         <label className="flex items-start gap-2 text-[14px]"><input className="mt-1" type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} /> <span>Translate sentences too, with the on-device translation model <span className="text-muted">(free, downloads about 620 MB once; without it, only words in the built-in list of about 250 shop, school and office terms are translated)</span></span></label>
         {sheet && <p className="text-[13px] text-muted" aria-live="polite">{pending.length} different text{pending.length === 1 ? '' : 's'} to translate in “{sheet.name}”.</p>}

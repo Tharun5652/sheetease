@@ -24,7 +24,7 @@ const EXAMPLES = ['Yella products ge GST haki', 'Total calculate madu', 'Mujhe m
 
 export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: string; workbooks: Workbook[] }) {
   const nav = useNavigate()
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('ask') ?? '' : '').slice(0, 300))
   const [turns, setTurns] = useState<Turn[]>([])
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState(false)

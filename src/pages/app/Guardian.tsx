@@ -1,9 +1,10 @@
 // Guardian: live checks of saving, formulas, duplicates, storage, privacy, exports, recovery,
 // performance, connection and free-plan cost, plus the performance mode picker.
 import { AlertTriangle, CheckCircle2, CircleOff, HelpCircle, RefreshCw, ShieldAlert } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { GlassTabs } from '@/components/liquid-glass'
+
 import { PageHeader, Pill, Skeleton } from '@/components/shared/ui'
 import { MODE_INFO, modeLabel, runShields, type Shield } from '@/services/guardian'
 import { effectiveMode, recommendMode, useUI, type PerfPref } from '@/store/ui'
@@ -29,7 +30,7 @@ export default function Guardian() {
           <h2 className="text-[16px] font-semibold">Performance mode</h2>
           <span className="text-[13px] text-muted">Now: <b>{modeLabel(effectiveMode(perfMode))}</b> · Recommended: <b>{modeLabel(rec.mode)}</b>{rec.reasons.length ? ` (${rec.reasons.join(', ')})` : ''}</span>
         </div>
-        <div className="overflow-x-auto no-scrollbar"><GlassTabs<PerfPref> aria-label="Performance mode" size="sm" value={perfMode} onValueChange={(v) => set({ perfMode: v })} options={(['auto', 'ultra', 'balanced', 'lite', 'offline'] as PerfPref[]).map((v) => ({ value: v, label: modeLabel(v) }))} /></div>
+        <AdaptiveTabs<PerfPref> aria-label="Performance mode" size="sm" value={perfMode} onValueChange={(v) => set({ perfMode: v })} options={(['auto', 'ultra', 'balanced', 'lite', 'offline'] as PerfPref[]).map((v) => ({ value: v, label: modeLabel(v) }))} />
         <p className="text-[13.5px] text-muted">{MODE_INFO[perfMode]}</p>
       </section>
       {counts && <p className="text-[13.5px] text-muted">{counts.ok ?? 0} protected · {(counts.warn ?? 0) + (counts.alert ?? 0)} need a look · {(counts.off ?? 0) + (counts.unavailable ?? 0)} off or unavailable</p>}

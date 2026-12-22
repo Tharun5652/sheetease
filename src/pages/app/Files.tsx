@@ -1,12 +1,13 @@
 import { Cloud, Share2, Copy, Download, FileSpreadsheet, FileText, LayoutGrid, List, MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Star, StarOff, Trash2, Upload, FilePlus2 } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Fuse from 'fuse.js'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassButton } from '@/components/liquid-glass'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/shared/Select'
+import { GlassInput } from '@/components/shared/Input'
 import { db } from '@/database/db'
 import { duplicateWorkbook, moveToTrash, purgeWorkbook, restoreFromTrash } from '@/database/repo'
 import type { Workbook } from '@/types'
@@ -139,13 +140,13 @@ export default function Files({ mode }: { mode: 'files' | 'workspace' }) {
         }
       />
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
-          <GlassTabs<Tab> aria-label="Filter workbooks" size="lg" value={tab} onValueChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'favourites', label: 'Favourites' }, { value: 'pinned', label: 'Pinned' }, { value: 'trash', label: 'Recently deleted' }]} />
+        <div className="min-w-0">
+          <AdaptiveTabs<Tab> aria-label="Filter workbooks" size="lg" value={tab} onValueChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'favourites', label: 'Favourites' }, { value: 'pinned', label: 'Pinned' }, { value: 'trash', label: 'Recently deleted' }]} />
         </div>
         <div className="flex flex-1 items-center gap-2 lg:justify-end">
-          <div className="w-full max-w-xs"><GlassInput size="lg" placeholder="Filter by name or column" value={q} onValueChange={(v: string) => setQ(v)} aria-label="Filter workbooks" clearLabel="Clear filter" /></div>
+          <div className="min-w-0 flex-1 lg:max-w-xs"><GlassInput size="lg" placeholder="Filter by name or column" value={q} onValueChange={(v: string) => setQ(v)} aria-label="Filter workbooks" clearLabel="Clear filter" /></div>
           <GlassSelect label="Sort" className="hidden w-48 sm:block" value={sort} onValueChange={(v) => setSort((v as Sort) ?? 'updated')} options={[{ value: 'updated', label: 'Last edited' }, { value: 'created', label: 'Date created' }, { value: 'name', label: 'Name' }, { value: 'records', label: 'Most records' }]} />
-          <GlassButton size="lg" className="w-12 !px-0" aria-label={view === 'grid' ? 'Show as list' : 'Show as grid'} icon={view === 'grid' ? <List /> : <LayoutGrid />} onClick={() => setView(view === 'grid' ? 'list' : 'grid')} />
+          <GlassButton size="lg" className="w-12 shrink-0 !px-0" aria-label={view === 'grid' ? 'Show as list' : 'Show as grid'} icon={view === 'grid' ? <List /> : <LayoutGrid />} onClick={() => setView(view === 'grid' ? 'list' : 'grid')} />
         </div>
       </div>
       {tab === 'all' && <SharedWithYou />}

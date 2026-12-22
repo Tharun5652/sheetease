@@ -1,13 +1,14 @@
 // Super Admin dashboard. Everything here reads and writes through /api/admin/*, which checks the
 // admin role on the server for every request; hiding this screen is not the security boundary.
 import { Brain, Copy, KeyRound, LogIn, HeartPulse, CheckCircle2, HelpCircle, FlaskConical, Star, Image as ImageIcon, Plus, Activity, AlertTriangle, Ban, Database, Flag, LogOut, Megaphone, MessageSquareWarning, RefreshCw, ScrollText, Search, ShieldCheck, Trash2, Users, Wrench } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassButton } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassInput } from '@/components/shared/Input'
+import { GlassSelect } from '@/components/shared/Select'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { confirm } from '@/components/shared/Confirm'
 import { notify } from '@/components/shared/notify'
@@ -116,7 +117,7 @@ export default function Admin() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Super Admin" title="SheetEase control room" subtitle="Accounts, usage and settings for everyone. Private workbooks never reach this screen." />
-      <div className="overflow-x-auto pb-1"><GlassTabs<Tab> aria-label="Admin sections" size="md" value={tab} onValueChange={setTab} options={TABS} /></div>
+      <AdaptiveTabs<Tab> aria-label="Admin sections" size="md" value={tab} onValueChange={setTab} options={TABS} />
       {tab === 'overview' && <Overview />}
       {tab === 'ai' && <AiStudio />}
       {tab === 'users' && <UsersTab />}
@@ -240,29 +241,29 @@ function UsersTab() {
     <div className="space-y-3">
       {suspending && <SuspendDialog user={suspending} onClose={() => setSuspending(null)} onDone={(reason, days) => act(() => apiSend(`/admin/users/${suspending.id}/suspend`, 'POST', { reason, days }), 'User suspended')} />}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="w-full max-w-sm"><GlassInput size="lg" start={<Search className="size-4" />} placeholder="Search name or email" value={q} onValueChange={(v: string) => { setQ(v); setPage(0) }} aria-label="Search users" /></div>
-        <GlassTabs<string> aria-label="Filter" size="sm" value={status} onValueChange={(v) => { setStatus(v); setPage(0) }} options={[{ value: 'all', label: 'All' }, { value: 'suspended', label: 'Suspended' }, { value: 'admins', label: 'Admins' }]} />
+        <div className="w-full min-w-0 sm:max-w-sm"><GlassInput size="lg" start={<Search className="size-4" />} placeholder="Search name or email" value={q} onValueChange={(v: string) => { setQ(v); setPage(0) }} aria-label="Search users" /></div>
+        <AdaptiveTabs<string> aria-label="Filter" size="sm" value={status} onValueChange={(v) => { setStatus(v); setPage(0) }} options={[{ value: 'all', label: 'All' }, { value: 'suspended', label: 'Suspended' }, { value: 'admins', label: 'Admins' }]} />
         <span className="ml-auto text-[13px] text-muted">{data?.total ?? '…'} users</span>
       </div>
       {!data ? <Skeleton className="h-64" /> : data.items.length === 0 ? <Empty icon={<Users />} title="No users found" /> : (
-        <div className="panel overflow-x-auto">
-          <table className="w-full min-w-[820px] text-[13px]">
-            <thead className="bg-fg/[0.03] text-left text-[12px] text-muted"><tr><th className="p-3">User</th><th>Sign-in</th><th>Projects</th><th>Joined</th><th>Last seen</th><th>Status</th><th className="p-3 text-right">Actions</th></tr></thead>
-            <tbody>
+        <div className="panel md:overflow-x-auto" data-hscroll>
+          <table className="w-full text-[13px] max-md:block md:min-w-[820px]">
+            <thead className="bg-fg/[0.03] text-left text-[12px] text-muted max-md:hidden"><tr><th className="p-3">User</th><th>Sign-in</th><th>Projects</th><th>Joined</th><th>Last seen</th><th>Status</th><th className="p-3 text-right">Actions</th></tr></thead>
+            <tbody className="max-md:block max-md:space-y-2 max-md:p-2">
               {data.items.map((u) => (
-                <tr key={u.id} className="border-t border-line/60 align-top">
-                  <td className="p-3"><p className="font-medium">{u.name}</p><p className="text-faint">{u.email}{u.emailVerified ? ' ✓' : ''}</p></td>
-                  <td className="py-3">{u.providers.map((p) => (p === 'credential' ? 'email' : p)).join(', ') || '—'}</td>
-                  <td className="py-3 tabular-nums">{u.projects}{u.synced ? ` · ${u.synced} synced` : ''}</td>
-                  <td className="py-3">{when(u.createdAt)}</td>
-                  <td className="py-3">{when(u.lastSeenAt)}</td>
-                  <td className="py-3">
+                <tr key={u.id} className="border-t border-line/60 align-top max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1.5 max-md:rounded-2xl max-md:border max-md:border-line max-md:p-3">
+                  <td className="p-3 max-md:col-span-2 max-md:p-0"><p className="font-medium">{u.name}</p><p className="text-faint">{u.email}{u.emailVerified ? ' ✓' : ''}</p></td>
+                  <td data-label="Sign-in" className="max-md:block max-md:py-0 max-md:before:block max-md:before:text-[11px] max-md:before:text-faint max-md:before:content-[attr(data-label)] py-3">{u.providers.map((p) => (p === 'credential' ? 'email' : p)).join(', ') || '—'}</td>
+                  <td data-label="Projects" className="max-md:block max-md:py-0 max-md:before:block max-md:before:text-[11px] max-md:before:text-faint max-md:before:content-[attr(data-label)] py-3 tabular-nums">{u.projects}{u.synced ? ` · ${u.synced} synced` : ''}</td>
+                  <td data-label="Joined" className="max-md:block max-md:py-0 max-md:before:block max-md:before:text-[11px] max-md:before:text-faint max-md:before:content-[attr(data-label)] py-3">{when(u.createdAt)}</td>
+                  <td data-label="Last seen" className="max-md:block max-md:py-0 max-md:before:block max-md:before:text-[11px] max-md:before:text-faint max-md:before:content-[attr(data-label)] py-3">{when(u.lastSeenAt)}</td>
+                  <td className="py-3 max-md:col-span-2 max-md:py-0">
                     {u.banned ? <Pill tone="bad">Suspended</Pill> : <Pill tone="good">Active</Pill>} {u.role === 'admin' && <Pill tone="brand">Admin</Pill>}
                     {u.banned && u.banReason && <p className="mt-1 max-w-48 text-[12px] text-faint">{u.banReason}{u.banExpires ? ` · until ${new Date(u.banExpires).toLocaleDateString()}` : ''}</p>}
                   </td>
-                  <td className="p-3">
+                  <td className="p-3 max-md:col-span-2 max-md:p-0 max-md:pt-1">
                     {u.id !== me?.id && (
-                      <div className="flex flex-wrap justify-end gap-1">
+                      <div className="flex flex-wrap gap-1.5 md:justify-end">
                         {u.banned ? <button className="btn-plain border border-line !h-8" onClick={() => act(() => apiSend(`/admin/users/${u.id}/reactivate`, 'POST', {}), 'User reactivated')}><RefreshCw className="size-3.5" /> Reactivate</button>
                           : <button className="btn-plain border border-line !h-8" onClick={() => suspend(u)}><Ban className="size-3.5" /> Suspend</button>}
                         <button className="btn-plain border border-line !h-8" onClick={() => act(() => apiSend(`/admin/users/${u.id}/sign-out`, 'POST', {}), 'Signed out everywhere')}><LogOut className="size-3.5" /> Sign out</button>
@@ -363,8 +364,8 @@ function FeedbackTab() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-3">
-        <GlassTabs<string> aria-label="Status" size="sm" value={status} onValueChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'fixed', label: 'Fixed' }, { value: 'retest', label: 'Retesting' }, { value: 'closed', label: 'Closed' }, { value: 'all', label: 'All' }]} />
-        <GlassTabs<string> aria-label="Type" size="sm" value={kind} onValueChange={setKind} options={[{ value: 'all', label: 'All types' }, { value: 'bug', label: 'Bugs' }, { value: 'idea', label: 'Ideas' }, { value: 'rating', label: 'Ratings' }, { value: 'praise', label: 'Praise' }, { value: 'other', label: 'Other' }]} />
+        <AdaptiveTabs<string> aria-label="Status" size="sm" value={status} onValueChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'fixed', label: 'Fixed' }, { value: 'retest', label: 'Retesting' }, { value: 'closed', label: 'Closed' }, { value: 'all', label: 'All' }]} />
+        <AdaptiveTabs<string> aria-label="Type" size="sm" value={kind} onValueChange={setKind} options={[{ value: 'all', label: 'All types' }, { value: 'bug', label: 'Bugs' }, { value: 'idea', label: 'Ideas' }, { value: 'rating', label: 'Ratings' }, { value: 'praise', label: 'Praise' }, { value: 'other', label: 'Other' }]} />
       </div>
       {ratings.length > 0 && <p className="text-[13px] text-muted">Average rating in this list: <b>{(ratings.reduce((a, f) => a + (f.rating ?? 0), 0) / ratings.length).toFixed(1)}</b> of 5 from {ratings.length} rating{ratings.length > 1 ? 's' : ''}.</p>}
       {!data ? <Skeleton className="h-40" /> : data.items.length === 0 ? <Empty icon={<MessageSquareWarning />} title="Nothing here" /> : data.items.map((f) => (
@@ -458,7 +459,7 @@ function BetaNotesTab() {
   const items = data?.items.filter((n) => n.kind === kind) ?? []
   return (
     <div className="space-y-3">
-      <GlassTabs<BetaNote['kind']> aria-label="Note type" size="sm" value={kind} onValueChange={(k) => { setKind(k); setDraft((d) => ({ ...d, status: '' })) }} options={[{ value: 'changelog', label: 'Changelog' }, { value: 'known-issue', label: 'Known issues' }, { value: 'roadmap', label: 'Roadmap' }]} />
+      <AdaptiveTabs<BetaNote['kind']> aria-label="Note type" size="sm" value={kind} onValueChange={(k) => { setKind(k); setDraft((d) => ({ ...d, status: '' })) }} options={[{ value: 'changelog', label: 'Changelog' }, { value: 'known-issue', label: 'Known issues' }, { value: 'roadmap', label: 'Roadmap' }]} />
       <form className="panel grid gap-3 p-4 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void add() }}>
         <label className="block text-[14px] font-medium">Title<GlassInput aria-label="Title" className="mt-1.5" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
         {kind === 'changelog' ? <label className="block text-[14px] font-medium">Version<GlassInput aria-label="Version" className="mt-1.5" value={draft.version} onChange={(e) => setDraft({ ...draft, version: e.target.value })} placeholder="3.0.0-beta.2" /></label>
@@ -490,7 +491,7 @@ function TemplatesTab() {
   }
   return (
     <div className="space-y-3">
-      <GlassTabs<string> aria-label="Status" size="sm" value={status} onValueChange={setStatus} options={[{ value: 'pending', label: 'Waiting for review' }, { value: 'approved', label: 'Live' }, { value: 'rejected', label: 'Rejected' }, { value: 'all', label: 'All' }]} />
+      <AdaptiveTabs<string> aria-label="Status" size="sm" value={status} onValueChange={setStatus} options={[{ value: 'pending', label: 'Waiting for review' }, { value: 'approved', label: 'Live' }, { value: 'rejected', label: 'Rejected' }, { value: 'all', label: 'All' }]} />
       {!data ? <Skeleton className="h-40" /> : data.items.length === 0 ? <Empty icon={<ScrollText />} title="Nothing to review" /> : data.items.map((t) => (
         <div key={t.id} className="panel space-y-2 p-4">
           <p className="font-medium">{t.name} <span className="text-[12px] font-normal text-faint">· {t.category} · by {t.authorName ?? 'deleted user'} · {when(t.createdAt)} · {t.votes} votes · {t.installs} uses</span></p>
@@ -531,7 +532,7 @@ function AuditTab() {
   return (
     <div className="space-y-3">
       {!data ? <Skeleton className="h-64" /> : data.items.length === 0 ? <Empty icon={<ShieldCheck />} title="No admin actions yet" /> : (
-        <div className="panel overflow-x-auto">
+        <div className="panel overflow-x-auto" data-hscroll>
           <table className="w-full min-w-[720px] text-[13px]">
             <thead className="text-left text-[12px] text-muted"><tr><th className="p-3">When</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
             <tbody>{data.items.map((a) => <tr key={a.id} className="border-t border-line/60 align-top"><td className="p-3 whitespace-nowrap">{new Date(a.at).toLocaleString()}</td><td className="py-3">{a.actorEmail ?? 'system'}</td><td className="py-3 font-medium">{a.action}</td><td className="py-3">{a.target ?? ''}</td><td className="max-w-80 truncate py-3 text-faint" title={a.detail ?? ''}>{a.detail ?? ''}</td></tr>)}</tbody>

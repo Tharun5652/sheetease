@@ -2,9 +2,10 @@
 // SheetEase Intelligence Engine. Every number shown is counted from the database or computed by
 // running the engine in this browser; nothing is estimated or made up.
 import { Brain, Download, FlaskConical, Library, ListChecks, Play, Plus, Rocket, Trash2, Undo2, Upload } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassSelect } from '@/components/shared/Select'
 import { confirm } from '@/components/shared/Confirm'
 import { notify } from '@/components/shared/notify'
 import { Empty, Pill, Skeleton, Stat } from '@/components/shared/ui'
@@ -53,7 +54,7 @@ export function AiStudio() {
   const [sub, setSub] = useState<Sub>('overview')
   return (
     <div className="space-y-5" data-testid="ai-studio">
-      <div className="no-scrollbar -mx-1 overflow-x-auto px-1 pb-1"><GlassTabs<Sub> aria-label="AI Control Centre" size="sm" value={sub} onValueChange={setSub} options={SUBS} /></div>
+      <AdaptiveTabs<Sub> aria-label="AI Control Centre" size="sm" value={sub} onValueChange={setSub} options={SUBS} />
       {sub === 'overview' && <AiOverview />}
       {sub === 'playground' && <Playground />}
       {sub === 'knowledge' && <KnowledgeTab />}
@@ -271,7 +272,7 @@ function DatasetTab() {
           <GlassButton size="sm" disabled={!draft.text.trim() || !draft.intent} onClick={() => void add([{ text: draft.text, lang: draft.lang, intent: draft.intent === 'none' ? null : draft.intent, params: {}, split: draft.split }]).then(() => setDraft({ ...draft, text: '' }))}>Add</GlassButton>
         </div>
       </section>
-      <GlassTabs<string> aria-label="Review status" size="sm" value={status} onValueChange={setStatus} options={[{ value: 'pending', label: 'Waiting for review' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: 'all', label: 'All' }]} />
+      <AdaptiveTabs<string> aria-label="Review status" size="sm" value={status} onValueChange={setStatus} options={[{ value: 'pending', label: 'Waiting for review' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: 'all', label: 'All' }]} />
       {error && <p className="text-danger">{error}</p>}
       {!data ? <Skeleton className="h-24" /> : !data.items.length ? <Empty title="Nothing here">Corrections from the Playground and imported files appear here for review.</Empty> : (
         <ul className="space-y-2">{data.items.map((e) => {

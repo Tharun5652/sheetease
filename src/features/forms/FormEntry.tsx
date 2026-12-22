@@ -1,9 +1,10 @@
 // Form entry: the everyday way to add records without touching the grid.
 // Rapid Entry Mode keeps the form open and focused for the next record; Focus Mode shows one field at a time.
 import { ArrowLeft, Barcode, Camera, Check, ChevronLeft, ChevronRight, Focus, Mic, Rocket, Sparkles, Undo2 } from 'lucide-react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { GlassActionButton, GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { GlassDateReel } from '@/components/liquid-glass/glass-date-reel'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { db } from '@/database/db'
@@ -153,7 +154,7 @@ export default function FormEntry() {
         </div>
       </div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <GlassTabs<'form' | 'focus'> aria-label="Entry mode" size="md" value={mode} onValueChange={(m) => { setMode(m); setStep(0) }} options={[{ value: 'form', label: 'Full form', icon: <Rocket /> }, { value: 'focus', label: 'Focus', icon: <Focus /> }]} />
+        <AdaptiveTabs<'form' | 'focus'> aria-label="Entry mode" size="md" value={mode} onValueChange={(m) => { setMode(m); setStep(0) }} options={[{ value: 'form', label: 'Full form', icon: <Rocket /> }, { value: 'focus', label: 'Focus', icon: <Focus /> }]} />
         <Switch theme={theme} size="sm" label="Rapid Entry" description="Stay here after saving" checked={rapid} onChange={setRapid} color="#790B13" />
       </div>
       {saved > 0 && <p className="mb-4 text-[13px] text-success">✓ {saved} record{saved > 1 ? 's' : ''} saved in this session</p>}

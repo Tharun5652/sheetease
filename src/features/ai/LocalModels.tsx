@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { Cpu, Download, Trash2 } from 'lucide-react'
-import { GlassTabs } from '@/components/liquid-glass'
+
 import { Progress } from '@/components/shared/ui'
 import { notify, errorMessage } from '@/components/shared/notify'
 import { confirm } from '@/components/shared/Confirm'
@@ -24,7 +25,7 @@ export function LocalModels() {
       </div>
       <div>
         <p className="mb-2 text-[14px] font-medium">Voice typing uses</p>
-        <GlassTabs<VoiceEngine> aria-label="Voice engine" size="md" value={voice} onValueChange={async (v) => { setVoice(v); await setVoiceEngine(v); notify.success(v === 'local' ? 'Voice stays on this device' : 'Using the browser’s speech recognition') }}
+        <AdaptiveTabs<VoiceEngine> aria-label="Voice engine" size="md" value={voice} onValueChange={async (v) => { setVoice(v); await setVoiceEngine(v); notify.success(v === 'local' ? 'Voice stays on this device' : 'Using the browser’s speech recognition') }}
           options={[{ value: 'local', label: 'On-device (private)' }, { value: 'browser', label: 'Browser speech service' }]} />
       </div>
       <ul className="divide-y divide-line">

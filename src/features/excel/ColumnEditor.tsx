@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Column, FieldType, Sheet } from '@/types'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassSelect } from '@/components/shared/Select'
 import { FormulaBuilder } from './FormulaBuilder'
 import { resolvedTheme, useUI } from '@/store/ui'
 
