@@ -1,7 +1,9 @@
 // AI Control Centre: knowledge, dataset, corrections, playground, evaluation and releases for the
 // SheetEase Intelligence Engine. Every number shown is counted from the database or computed by
 // running the engine in this browser; nothing is estimated or made up.
-import { Brain, Download, FlaskConical, Library, ListChecks, Play, Plus, Rocket, Trash2, Undo2, Upload } from 'lucide-react'
+import { Brain, Cpu, Download, FileInput, FlaskConical, History, Library, ListChecks, Play, Plus, Rocket, ShieldCheck, Trash2, Undo2, Upload } from 'lucide-react'
+import { ImportStudio } from './ImportStudio'
+import { SafetyTab, TrainingTab } from './AiModules'
 import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
@@ -22,17 +24,21 @@ import { transform, PlanError, CHANGES_WORKBOOK } from '@/ai/transforms'
 import type { Workbook } from '@/types'
 import { cn, timeAgo } from '@/utils/id'
 
-type Sub = 'overview' | 'playground' | 'knowledge' | 'dataset' | 'evaluation' | 'releases'
+type Sub = 'overview' | 'playground' | 'knowledge' | 'dataset' | 'training' | 'evaluation' | 'import' | 'releases' | 'safety'
+// Nine modules in rows of three (two columns on the narrowest phones).
 const SUBS: { value: Sub; label: string; icon: ReactNode }[] = [
-  { value: 'overview', label: 'AI overview', icon: <Brain /> },
+  { value: 'overview', label: 'Overview', icon: <Brain /> },
   { value: 'playground', label: 'Playground', icon: <Play /> },
   { value: 'knowledge', label: 'Knowledge', icon: <Library /> },
-  { value: 'dataset', label: 'Dataset', icon: <ListChecks /> },
+  { value: 'dataset', label: 'Datasets', icon: <ListChecks /> },
+  { value: 'training', label: 'Training', icon: <Cpu /> },
   { value: 'evaluation', label: 'Evaluation', icon: <FlaskConical /> },
-  { value: 'releases', label: 'Releases', icon: <Rocket /> },
+  { value: 'import', label: 'Import', icon: <FileInput /> },
+  { value: 'releases', label: 'Versions', icon: <History /> },
+  { value: 'safety', label: 'Safety', icon: <ShieldCheck /> },
 ]
 
-interface KRow { id: string; title: string; category: KbEntry['category']; body: string; keywords: string | null; status: 'draft' | 'published' | 'archived'; updatedAt: string; updatedBy: string | null }
+interface KRow { id: string; title: string; category: KbEntry['category']; body: string; keywords: string | null; status: 'draft' | 'published' | 'archived'; updatedAt: string; updatedBy: string | null; sourceId: string | null; folder: string | null; tags: string | null; flags: string | null }
 interface XRow { id: string; text: string; lang: Lang; intent: string | null; params: Record<string, unknown>; split: Example['split']; status: 'pending' | 'approved' | 'rejected'; source: string; note: string | null; createdAt: string }
 
 function useLoad<T>(path: string) {
@@ -54,13 +60,16 @@ export function AiStudio() {
   const [sub, setSub] = useState<Sub>('overview')
   return (
     <div className="space-y-5" data-testid="ai-studio">
-      <AdaptiveTabs<Sub> aria-label="AI Control Centre" size="sm" value={sub} onValueChange={setSub} options={SUBS} />
+      <AdaptiveTabs<Sub> aria-label="AI Control Centre" size="sm" value={sub} onValueChange={setSub} options={SUBS} columns={3} />
       {sub === 'overview' && <AiOverview />}
       {sub === 'playground' && <Playground />}
       {sub === 'knowledge' && <KnowledgeTab />}
       {sub === 'dataset' && <DatasetTab />}
       {sub === 'evaluation' && <EvaluationTab />}
+      {sub === 'training' && <TrainingTab />}
+      {sub === 'import' && <ImportStudio />}
       {sub === 'releases' && <ReleasesTab />}
+      {sub === 'safety' && <SafetyTab />}
     </div>
   )
 }
@@ -166,7 +175,20 @@ function KnowledgeTab() {
   const { data, error, reload } = useLoad<{ items: KRow[] }>('/admin/ai/knowledge')
   const [form, setForm] = useState({ id: '', title: '', body: '', keywords: '', category: 'custom' as KbEntry['category'], status: 'draft' as KRow['status'] })
   const [q, setQ] = useState('')
-  const items = useMemo(() => data?.items ?? [], [data])
+  const [filter, setFilter] = useState('all')
+  const all = useMemo(() => data?.items ?? [], [data])
+  const folders = useMemo(() => [...new Set(all.map((k) => k.folder).filter(Boolean) as string[])].sort(), [all])
+  const items = useMemo(() => all.filter((k) => filter === 'all' || (filter === 'flagged' ? !!k.flags : filter === 'imported' ? !!k.sourceId : filter === 'typed' ? !k.sourceId : filter.startsWith('folder:') ? k.folder === filter.slice(7) : k.status === filter)), [all, filter])
+  // Possible conflicts: two entries (or one and a built-in entry) with the same title.
+  const dupes = useMemo(() => {
+    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const count = new Map<string, number>()
+    for (const t of [...allKnowledge().map((k) => k.title), ...all.filter((k) => k.status !== 'archived').map((k) => k.title)]) count.set(norm(t), (count.get(norm(t)) ?? 0) + 1)
+    return new Set(all.filter((k) => (count.get(norm(k.title)) ?? 0) > 1).map((k) => k.id))
+  }, [all])
+  const setStatus = async (k: KRow, status: KRow['status'], clearFlags = false) => {
+    try { await apiSend(`/admin/ai/knowledge/${k.id}`, 'PATCH', clearFlags ? { clearFlags: true } : { status }); await reload() } catch (e) { notify.error('Not changed', (e as Error).message) }
+  }
   // Searching here loads drafts into this device's knowledge; put the published set back on leaving.
   useEffect(() => () => { try { setCustomKnowledge(JSON.parse(localStorage.getItem('sheetease.ai.kb') ?? '{}').entries ?? []) } catch { setCustomKnowledge([]) } }, [])
   const save = async () => {
@@ -197,16 +219,19 @@ function KnowledgeTab() {
           <GlassButton size="sm" icon={<Upload />} onClick={() => void importFile()}>Import JSON, CSV or Markdown</GlassButton>
           <input className="field !h-9 min-w-0 flex-1" placeholder="Test a search (includes drafts)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Test knowledge search" />
         </div>
+        <GlassSelect label="Show" className="w-full sm:w-64" value={filter} onValueChange={(v) => v && setFilter(v)} options={[{ value: 'all', label: `All (${all.length})` }, { value: 'draft', label: 'Drafts' }, { value: 'published', label: 'Ready to publish' }, { value: 'archived', label: 'Archived' }, { value: 'flagged', label: 'Flagged' }, { value: 'imported', label: 'Imported' }, { value: 'typed', label: 'Typed here' }, ...folders.map((f) => ({ value: `folder:${f}`, label: `Folder: ${f}` }))]} />
         {results.length > 0 && <section className="panel p-3 text-[13.5px]">{results.map((r) => <p key={r.id} className="py-1"><b>{r.title}</b> <span className="text-muted">· {r.category} · score {r.score.toFixed(1)}</span></p>)}</section>}
         {error && <p className="text-danger">{error}</p>}
         {!data ? <Skeleton className="h-24" /> : !items.length ? <Empty title="No custom knowledge yet">The {allKnowledge().length} built-in entries cover formulas, errors, every screen and every action. Add your own here.</Empty> : (
           <ul className="space-y-2">{items.map((k) => (
             <li key={k.id} className="panel p-3 text-[14px]">
-              <div className="flex flex-wrap items-center gap-2"><b className="min-w-0 break-words">{k.title}</b><Pill tone={k.status === 'published' ? 'good' : k.status === 'draft' ? 'warn' : 'neutral'}>{k.status}</Pill><span className="text-[12px] text-muted">{k.category} · {when(k.updatedAt)}</span></div>
+              <div className="flex flex-wrap items-center gap-2"><b className="min-w-0 break-words">{k.title}</b><Pill tone={k.status === 'published' ? 'good' : k.status === 'draft' ? 'warn' : 'neutral'}>{k.status}</Pill>{k.flags && <Pill tone="warn">flagged: {k.flags.replace('instructions', 'instructions to the AI')}</Pill>}{dupes.has(k.id) && <Pill tone="warn">same title as another entry</Pill>}<span className="text-[12px] text-muted">{k.category}{k.folder ? ` · ${k.folder}` : ''}{k.tags ? ` · ${k.tags}` : ''}{k.sourceId ? ' · imported' : ''} · {when(k.updatedAt)}</span></div>
               <p className="mt-1 line-clamp-3 text-muted">{k.body}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button className="btn-plain border border-line !h-8 text-[13px]" onClick={() => setForm({ id: k.id, title: k.title, body: k.body, keywords: k.keywords ?? '', category: k.category, status: k.status })}>Edit</button>
-                {k.status !== 'published' && <button className="btn-plain border border-line !h-8 text-[13px]" onClick={async () => { await apiSend(`/admin/ai/knowledge/${k.id}`, 'PATCH', { status: 'published' }); await reload() }}>Mark ready to publish</button>}
+                {k.flags && <button className="btn-plain border border-line !h-8 text-[13px]" onClick={async () => { if (await confirm({ title: 'Clear the flag?', message: 'Only clear it after reading the text: it will be treated as reference text, never as instructions.', confirmLabel: 'Clear flag' })) await setStatus(k, k.status, true) }}>I’ve read it: clear flag</button>}
+                {k.status !== 'published' && !k.flags && <button className="btn-plain border border-line !h-8 text-[13px]" onClick={() => void setStatus(k, 'published')}>Mark ready to publish</button>}
+                {k.status !== 'archived' && <button className="btn-plain border border-line !h-8 text-[13px]" onClick={() => void setStatus(k, 'archived')}>Archive</button>}
                 <button className="btn-plain border border-line !h-8 text-[13px] text-danger" onClick={async () => { if (await confirm({ title: `Delete “${k.title}”?`, confirmLabel: 'Delete' })) { await apiSend(`/admin/ai/knowledge/${k.id}`, 'DELETE'); await reload() } }}><Trash2 className="size-4" /> Delete</button>
               </div>
             </li>))}</ul>

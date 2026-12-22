@@ -8,7 +8,7 @@ import { confirm } from '@/components/shared/Confirm'
 import { notify, errorMessage } from '@/components/shared/notify'
 import { Pill } from '@/components/shared/ui'
 import { understand, type Plan } from '@/ai/intent'
-import { prepare, type Outcome } from '@/ai/execute'
+import { prepare, prepareSequence, splitSteps, type Outcome } from '@/ai/execute'
 import { PlanError, type Preview } from '@/ai/transforms'
 import { LANG_LABEL, say } from '@/ai/lexicon'
 import { clearMemory, exportMemory, readMemory, recordTurn, setMemoryEnabled, subscribeMemory } from '@/ai/memory'
@@ -18,11 +18,12 @@ import { clientFeatureBlocked, useAccount } from '@/services/account'
 import type { Workbook } from '@/types'
 import { cn } from '@/utils/id'
 
-interface Turn { id: number; text: string; plan: Plan; preview?: Preview; outcome?: Outcome; error?: string; state: 'pending' | 'applied' | 'answered' | 'cancelled' | 'asked' | 'failed'; run?: () => Promise<Outcome> }
+interface Turn { id: number; text: string; plan: Plan; steps?: number; preview?: Preview; outcome?: Outcome; error?: string; state: 'pending' | 'applied' | 'answered' | 'cancelled' | 'asked' | 'failed'; run?: () => Promise<Outcome> }
 
+const COMPACT_EXAMPLES = ['Total calculate madu', 'Add 18% GST to Rate', 'Sort by amount, largest first, then total it']
 const EXAMPLES = ['Yella products ge GST haki', 'Total calculate madu', 'Mujhe monthly sales report chahiye', 'Sort by amount, largest first', 'Formula error yake bartide?', 'Nan assignment ge margin set madu', 'ಒಟ್ಟು ಲೆಕ್ಕ ಮಾಡು', 'Undo']
 
-export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: string; workbooks: Workbook[] }) {
+export function Command({ wb, sheetId, workbooks, compact = false }: { wb?: Workbook; sheetId?: string; workbooks: Workbook[]; compact?: boolean }) {
   const nav = useNavigate()
   const [text, setText] = useState(() => (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('ask') ?? '' : '').slice(0, 300))
   const [turns, setTurns] = useState<Turn[]>([])
@@ -39,9 +40,21 @@ export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: s
     const input = raw.trim().slice(0, 500)
     if (!input || blocked) return
     setText('')
-    const plan = understand(input, { sheet, workbooks: workbooks.map((w) => ({ id: w.id, name: w.name, createdAt: w.createdAt, updatedAt: w.updatedAt })) })
+    const list = workbooks.map((w) => ({ id: w.id, name: w.name, createdAt: w.createdAt, updatedAt: w.updatedAt }))
+    const plan = understand(input, { sheet, workbooks: list })
     const id = Date.now()
     const turn: Turn = { id, text: input, plan, state: 'pending' }
+    // Several steps ("add GST, then sort by amount"): one preview and one Apply for all of them.
+    let seqError: string | undefined
+    if (wb && sheet && splitSteps(input).length >= 2) {
+      try {
+        const seq = prepareSequence(input, (step, sh) => understand(step, { sheet: sh, workbooks: list }), { wb, sheetId: sheet.id, workbooks })
+        Object.assign(turn, { plan: seq.steps[0].plan, steps: seq.steps.length, preview: seq.preview, run: seq.run })
+        recordTurn({ at: Date.now(), text: input, lang: turn.plan.lang, action: 'sequence', outcome: 'asked' })
+        setTurns((t) => [turn, ...t].slice(0, 30))
+        return
+      } catch (e) { seqError = e instanceof PlanError ? e.message : undefined }
+    }
     if (!plan.action || plan.missing.length) {
       turn.state = 'asked'
       turn.error = plan.question ?? say(plan.action ? 'clarify' : 'unknown', plan.lang)
@@ -58,6 +71,7 @@ export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: s
         turn.error = errorMessage(e)
       }
     }
+    if (seqError && (turn.state === 'asked' || turn.state === 'failed') && seqError !== 'That is one step.') turn.error = seqError
     recordTurn({ at: Date.now(), text: input, lang: plan.lang, action: plan.action?.id ?? null, outcome: turn.state === 'pending' ? 'asked' : turn.state === 'answered' ? 'answered' : turn.state === 'failed' ? 'failed' : 'asked' })
     setTurns((t) => [turn, ...t].slice(0, 30))
   }
@@ -88,7 +102,7 @@ export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: s
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className={cn('grid gap-6', !compact && 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
       <div className="min-w-0">
         {blocked && <p className="panel mb-3 border-warning/40 p-4 text-[14px]" role="status" data-testid="ai-blocked">{blocked}</p>}
         <form className="panel flex items-center gap-2 p-2 pl-4" onSubmit={(e) => { e.preventDefault(); submit(text) }}>
@@ -97,12 +111,12 @@ export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: s
           {dictationSupported() && <button type="button" className={cn('btn-plain !h-10 !px-2.5', listening && 'text-accent')} aria-label="Speak" onClick={() => void voice()} disabled={listening}><Mic className="size-4" /></button>}
           <GlassButton size="md" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" type="submit" icon={<Send />} aria-label="Send">Go</GlassButton>
         </form>
-        <div className="mt-3 flex flex-wrap gap-2">{EXAMPLES.map((e) => <button key={e} type="button" className="rounded-full bg-fg/6 px-3 py-1.5 text-[13px] hover:bg-primary/10" onClick={() => submit(e)}>{e}</button>)}</div>
+        <div className={cn('mt-3 flex flex-wrap gap-2', compact && turns.length > 0 && 'hidden')}>{(compact ? COMPACT_EXAMPLES : EXAMPLES).map((e) => <button key={e} type="button" className="rounded-full bg-fg/6 px-3 py-1.5 text-[13px] hover:bg-primary/10" onClick={() => submit(e)}>{e}</button>)}</div>
         <div className="mt-5 space-y-3" aria-live="polite">
           {turns.map((t) => <TurnCard key={t.id} t={t} busy={busy} onApply={() => void apply(t)} onCancel={() => { update(t.id, { state: 'cancelled' }); recordTurn({ at: Date.now(), text: t.text, lang: t.plan.lang, action: t.plan.action?.id ?? null, outcome: 'cancelled' }) }} onUndo={() => submit('undo')} />)}
         </div>
       </div>
-      <aside className="space-y-3">
+      {!compact && <aside className="space-y-3">
         <div className="panel p-4 text-[14px]">
           <p className="mb-2 font-semibold">How it works</p>
           <ul className="space-y-1.5 text-muted">
@@ -124,7 +138,7 @@ export function Command({ wb, sheetId, workbooks }: { wb?: Workbook; sheetId?: s
             <button type="button" className="btn-plain border border-line !h-9 text-[13px]" onClick={() => { clearMemory(); notify.success('Assistant memory cleared') }}><Trash2 className="size-4" /> Clear</button>
           </div>
         </div>
-      </aside>
+      </aside>}
     </div>
   )
 }
@@ -136,8 +150,8 @@ function TurnCard({ t, busy, onApply, onCancel, onUndo }: { t: Turn; busy: boole
       <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
         <span className="min-w-0 break-words">“{t.text}”</span>
         <Pill>{LANG_LABEL[p.lang]}</Pill>
-        {p.action && <Pill tone="brand">{p.action.title}</Pill>}
-        {p.action && <span className="text-[12px]">{Math.round(p.confidence * 100)}% sure</span>}
+        {t.steps ? <Pill tone="brand">{t.steps} steps</Pill> : p.action && <Pill tone="brand">{p.action.title}</Pill>}
+        {p.action && !t.steps && <span className="text-[12px]">{Math.round(p.confidence * 100)}% sure</span>}
       </div>
       {t.error && <p className={cn('mt-2 text-[15px]', t.state === 'failed' ? 'text-danger' : '')} data-testid="ai-question">{t.error}</p>}
       {t.preview && (

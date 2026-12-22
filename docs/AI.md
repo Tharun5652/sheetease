@@ -121,26 +121,85 @@ any paid plan.
 
 ## Fine-tuning (not done)
 
-No weights have been trained: there is no free GPU here, and Workers cannot train models. The
-JSONL files are in a simple instruction format (`text`, `lang`, `intent`, `params`) and can be used
-later to fine-tune a small model offline (for example a LoRA on Qwen2.5-0.5B), then evaluated on
-challenge set 3 before it is trusted. That would be a separate, owner-approved step.
+No weights have been trained: there is no free GPU here, and Workers cannot train models.
+**Training → Download train, validation and eval (.chat.jsonl)** exports the built-in examples
+plus approved curated ones in chat format (`src/ai/finetune.ts`): the model learns to answer with a
+JSON plan naming one registered action. `training/lora/` has a LoRA script for
+Qwen2.5-0.5B-Instruct (Apache-2.0) and an evaluation script that prints accuracy by language.
+They are never run by SheetEase. A fine-tuned adapter would only be worth using if it beats the
+rules engine on challenge set 3, and the app would still validate every plan against the action
+registry. Running it is a separate, owner-approved step; adapters and private data must not be
+committed to this repository.
 
 ## AI Control Centre (Super Admin)
 
-Super Admin → **AI Control Centre**:
+Super Admin → **AI Control Centre** has nine modules, in rows of three:
 
-* **AI overview**: real counts from the database (knowledge, examples, corrections, assistant uses
+* **Overview**: real counts from the database (knowledge, examples, corrections, assistant uses
   from devices that allow usage counts, last evaluation, current release).
 * **Playground**: shows the detected language, how the request was read, the action and its
   confidence, parameters, why, retrieved knowledge, the validation result and the safety level, on
   a sample sheet. Nothing is saved. A wrong answer can be saved as a correction.
-* **Knowledge**: add, edit, delete, import (JSON/CSV/Markdown), test search including drafts.
-* **Dataset**: download the built-in splits, import or export curated JSONL, approve or reject
-  examples, see what the engine does with each one now. States that no training jobs exist.
+* **Knowledge**: the library. Add, edit, archive, delete; filter by status, folder, imported or
+  typed, flagged; warns about entries with the same title as another (possible conflicts); test
+  search including drafts. Flagged entries can't be marked ready until an admin clears the flag.
+* **Datasets**: download the built-in splits, import or export curated JSONL, approve or reject
+  examples, see what the engine does with each one now.
+* **Training**: the models the app really uses with their licences (NLLB-200 is CC BY-NC 4.0 and
+  kept optional), the honest state of training jobs (none: no compute connected), the chat-format
+  export, and an empty training history.
 * **Evaluation**: runs the engine in the browser on the evaluation split, the frozen challenge set
   or approved examples, and saves the result.
-* **Releases**: publish knowledge (all devices or a staged 10%/50%), roll back to any earlier
+* **Import**: see below.
+* **Versions**: publish knowledge (all devices or a staged 10%/50%), roll back to any earlier
   version, and an **emergency stop** that switches the assistant off for everyone.
+* **Safety**: flagged entries, drafts, imported sources, the rules the assistant runs under and
+  the AI part of the audit log.
+
+### Import (multimodal knowledge ingestion)
+
+Every import is untrusted. It is read, split into pieces of at most 3,600 characters, checked,
+shown for review, and stored only as **drafts** tied to an `ai_source` row (kind, origin,
+format/commit, licence, size, pieces, flagged count, status, importer, date, and the knowledge
+version that first published it). Nothing reaches devices until pieces are marked ready and a
+version is published.
+
+| Source | How it is read | Limits |
+|---|---|---|
+| Text, Markdown, CSV/TSV, JSON, JSONL | in the browser; title/body files become one piece per row | 25 MB a file, 50 files at once |
+| PDF | PDF.js text layer, in the browser | 200 pages; scanned PDFs need OCR as images |
+| Word (.docx), PowerPoint (.pptx) | the document XML, in the browser; headings, lists, tables, slide notes | no embedded objects are opened |
+| Excel (.xlsx, .xlsm) | ExcelJS: sheet sizes, first rows, formulas as text, named ranges | **macros are never read or run** |
+| Images | Tesseract OCR on the device (after the one-time language download) | check the text: OCR makes mistakes |
+| Audio, video | Whisper base on the device, after the person allows the model download | 20 minutes; nothing is uploaded |
+| GitHub | public repositories only, no token; pinned to one commit; choose files | 150 files, 200 KB each; code is never run |
+| Web page | one https page, fetched by the server | 2 MB; see below |
+| Typed notes, taught steps | typed by an admin | — |
+
+From code files only comments, doc comments and exported names/signatures are kept. Files that
+may hold secrets (`.env*`, keys, certificates, credentials, `wrangler.toml`, `.dev.vars`) are never
+offered or fetched; `node_modules`, build output and lockfiles are skipped.
+
+The page fetch (`server/src/fetchPage.ts`) allows https on port 443 only, refuses IP addresses,
+`user:password@` addresses and local or private names, follows at most 3 redirects and checks each
+hop again, honours robots.txt (longest-match rules, for `SheetEaseKnowledgeImport` and `*`),
+accepts only HTML, plain text and Markdown, and drops scripts, styles, navigation, headers,
+footers and forms. It does not sign in or get around paywalls.
+
+The checks (`src/ai/ingest/scan.ts`, run in the browser and again on the server):
+
+* **Secrets** (private keys, cloud and GitHub tokens, JWTs, `PASSWORD=`/`API_KEY=` lines, database
+  URLs with passwords): the piece is refused.
+* **Personal data** (emails, Indian mobile numbers, Aadhaar- and PAN-like numbers, card numbers
+  that pass the Luhn check): the piece is refused unless the admin replaces it with placeholders.
+* **Instructions aimed at the assistant** ("ignore previous instructions", "you are now…",
+  "reveal your prompt", fake system tags): kept as plain reference text, flagged, and blocked from
+  publishing until an admin reads it and clears the flag.
+
+Importing the same GitHub repository or page again replaces its drafts (a refresh); removing a
+source deletes its drafts and archives its published pieces, which leave the next version.
+
+App knowledge (screens, ribbon commands, actions) is generated from the app's own registries in
+`src/ai/knowledge.ts`, so it stays in step with the code without importing anything.
 
 Every change is written to the admin audit log. All endpoints check the admin role on the server.

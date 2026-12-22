@@ -273,7 +273,33 @@ export const aiKnowledge = sqliteTable('ai_knowledge', {
   status: text('status').notNull().default('draft'), // draft | published | archived
   updatedAt: ts('updated_at').notNull().default(now),
   updatedBy: text('updated_by'),
-}, (t) => [index('ai_knowledge_status_idx').on(t.status)])
+  /** Where it came from (ai_source), for imported knowledge. */
+  sourceId: text('source_id'),
+  folder: text('folder'),
+  tags: text('tags'),
+  /** Warnings found when it was imported (personal data, secrets, instructions aimed at the AI). */
+  flags: text('flags'),
+}, (t) => [index('ai_knowledge_status_idx').on(t.status), index('ai_knowledge_source_idx').on(t.sourceId)])
+
+/** An imported knowledge source: a file, a GitHub repository or file, a web page, or typed notes. */
+export const aiSource = sqliteTable('ai_source', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(), // file | github | website | manual | correction
+  title: text('title').notNull(),
+  /** File name, repository URL or page URL. */
+  origin: text('origin').notNull(),
+  /** Format detail: pdf, docx, xlsx, image, branch@commit, …  */
+  detail: text('detail'),
+  licence: text('licence'),
+  bytes: integer('bytes').notNull().default(0),
+  chunks: integer('chunks').notNull().default(0),
+  flagged: integer('flagged').notNull().default(0),
+  status: text('status').notNull().default('review'), // review | approved | removed
+  /** Knowledge release that first included it (set when published). */
+  knowledgeVersion: integer('knowledge_version'),
+  importedAt: ts('imported_at').notNull().default(now),
+  importedBy: text('imported_by'),
+}, (t) => [index('ai_source_kind_idx').on(t.kind)])
 
 /** Curated training and test examples (requests with the action they should become). */
 export const aiExample = sqliteTable('ai_example', {

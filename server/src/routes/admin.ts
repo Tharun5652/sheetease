@@ -313,7 +313,7 @@ adminRoutes.get('/audit', async (c) => {
   return c.json({ items: await db(c.env).select().from(s.auditLog).orderBy(desc(s.auditLog.at)).limit(100).offset(page * 100) })
 })
 
-const TABLES = ['user', 'session', 'account', 'verification', 'rate_limit', 'installation', 'usage_daily', 'feature_flag', 'announcement', 'audit_log', 'feedback', 'feature_request', 'feature_vote', 'community_template', 'template_vote', 'synced_workbook', 'workbook_member', 'remote_room', 'beta_note', 'platform_counter'] as const
+const TABLES = ['user', 'session', 'account', 'verification', 'rate_limit', 'installation', 'usage_daily', 'feature_flag', 'announcement', 'audit_log', 'feedback', 'feature_request', 'feature_vote', 'community_template', 'template_vote', 'synced_workbook', 'workbook_member', 'remote_room', 'beta_note', 'platform_counter', 'two_factor', 'ai_knowledge', 'ai_example', 'ai_eval_run', 'ai_release', 'ai_source'] as const
 
 adminRoutes.get('/resources', async (c) => {
   const rows = await c.env.DB.batch(TABLES.map((t) => c.env.DB.prepare(`select count(*) as n from "${t}"`)))

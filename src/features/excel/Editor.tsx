@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
-import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { Checkbox } from '@/components/shared/Controls'
 import { blankRow, useEditor } from '@/store/editor'
 import { newColumn, newSheet, logActivity } from '@/database/repo'
 import { computeSheet, formatValue } from '@/engines/formula'
@@ -25,6 +25,7 @@ import type { CellStyle } from '@/types'
 import { ColumnEditor } from './ColumnEditor'
 import { PhotoManager } from './PhotoManager'
 import { ExportMenu } from './ExportMenu'
+import { EditorAssistant } from './EditorAssistant'
 import { RecordCards } from './RecordCards'
 import { confirm } from '@/components/shared/Confirm'
 import { prompt } from '@/components/shared/Prompt'
@@ -618,6 +619,7 @@ export default function Editor() {
           </GlassDropdownMenu>
         </div>
       </div>
+      <EditorAssistant wb={wb} sheetId={sheet.id} />
     </div>
   )
 }

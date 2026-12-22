@@ -164,3 +164,50 @@ export function prepare(plan: Plan, ctx: RunContext): Prepared {
   }
   throw new PlanError(`“${a.title}” isn’t available yet.`)
 }
+
+// ── Multi-step requests ─────────────────────────────────────────────────────
+// "Add a GST column, then sort by amount and total it": split into steps, understand each one
+// against the sheet as the earlier steps leave it, and check them all before anything changes.
+// The whole sequence is one preview, one Apply, one saved version and one Undo.
+const STEP_SPLIT = /\s*(?:;|\n|,?\s+(?:and\s+)?then\s+|,?\s+after\s+that\s+|,?\s+next\s+|,?\s+phir\s+|,?\s+uske\s+baad\s+|,?\s+aamele\s+|,?\s+nantara\s+|\s+ನಂತರ\s+|\s+फिर\s+|\s+उसके\s+बाद\s+)\s*/i
+
+export function splitSteps(text: string): string[] {
+  return text.split(STEP_SPLIT).map((s) => s.trim()).filter((s) => s.length > 1).slice(0, 6)
+}
+
+export interface PreparedSequence { steps: { text: string; plan: Plan; preview: Preview }[]; preview: Preview; run: () => Promise<Outcome> }
+
+/** Plan a request of 2–6 steps. Throws PlanError naming the step that can't be done. */
+export function prepareSequence(text: string, understandStep: (step: string, sheet: Workbook['sheets'][number]) => Plan, ctx: RunContext & { wb: Workbook; sheetId: string }): PreparedSequence {
+  const parts = splitSteps(text)
+  if (parts.length < 2) throw new PlanError('That is one step.')
+  let cur = ctx.wb
+  const steps: PreparedSequence['steps'] = []
+  parts.forEach((part, i) => {
+    const sheet = cur.sheets.find((s) => s.id === ctx.sheetId) ?? cur.sheets[0]
+    const plan = understandStep(part, sheet)
+    if (!plan.action) throw new PlanError(`Step ${i + 1} (“${part}”) wasn't understood. Try saying it another way.`)
+    if (plan.missing.length) throw new PlanError(`Step ${i + 1} (“${part}”): ${plan.question ?? say('clarify', plan.lang)}`)
+    if (!CHANGES_WORKBOOK.has(plan.action.id)) throw new PlanError(`Step ${i + 1} (“${part}”) is “${plan.action.title}”, which can't be combined with other steps. Ask it on its own.`)
+    const change = transform(plan, cur, sheet.id)
+    cur = change.next
+    steps.push({ text: part, plan, preview: change.preview })
+  })
+  const danger = steps.map((s) => s.preview.danger).filter(Boolean).join(' ')
+  const last = steps.at(-1)!.preview
+  const preview: Preview = { title: `${steps.length} steps`, lines: steps.map((s, i) => `${i + 1}. ${s.preview.title}`), sample: last.sample, danger: danger || undefined }
+  const lang = steps[0].plan.lang
+  const final = cur
+  return {
+    steps, preview,
+    run: async () => {
+      const fresh = await db.workbooks.get(ctx.wb.id)
+      if (!fresh || fresh.updatedAt !== ctx.wb.updatedAt) throw new PlanError('The workbook changed since this preview. Ask again so the preview is up to date.')
+      const v = await snapshot(ctx.wb, `Before AI: ${steps.length} steps`)
+      await saveWorkbook(final)
+      await logActivity(`AI: ${steps.map((s) => s.preview.title).join(' → ')}`, text, ctx.wb.id)
+      recordAiChange({ at: Date.now(), workbookId: ctx.wb.id, versionId: v.id, title: steps.map((s) => s.preview.title).join(' → '), action: 'sequence', params: { steps: steps.map((s) => s.plan.action!.id) } })
+      return { message: `${say('done', lang)} ${steps.length} steps.`, workbookId: ctx.wb.id }
+    },
+  }
+}

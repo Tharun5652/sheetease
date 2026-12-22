@@ -112,6 +112,37 @@ for (const [label, viewport, mobile] of [['desktop', { width: 1366, height: 900 
     await t.getByTestId('ai-answer').getByText(/VLOOKUP\(/).waitFor()
   })
 
+  await step(`${label}: Ask in the editor runs several steps as one preview, one Apply and one Undo`, async () => {
+    const id = await p.evaluate(async () => {
+      const req = indexedDB.open('sheetease')
+      const db = await new Promise((res) => { req.onsuccess = () => res(req.result) })
+      const all = await new Promise((res) => { const r = db.transaction('workbooks').objectStore('workbooks').getAll(); r.onsuccess = () => res(r.result) })
+      db.close()
+      return all.filter((w) => !w.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt)[0].id
+    })
+    await p.goto(`${BASE}/app/w/${id}`, { waitUntil: 'load' })
+    await p.getByTestId('editor-ask').click()
+    const panel = p.getByTestId('editor-assistant')
+    await panel.getByTestId('ai-command').fill('Yella products ge GST haki, then sort by amount, largest first')
+    await panel.getByTestId('ai-command').press('Enter')
+    const t = panel.getByTestId('ai-turn').first()
+    await t.getByText('2 steps').first().waitFor()
+    await t.getByText(/^1\. Add 18% GST/).waitFor()
+    await t.getByText(/^2\. Sort/).waitFor()
+    if ((await headers()).includes('GST 18%')) throw new Error('changed before Apply')
+    await t.getByTestId('ai-apply').click()
+    await t.getByTestId('ai-answer').waitFor()
+    if (!(await headers()).includes('GST 18%')) throw new Error('GST not added')
+    await panel.getByTestId('ai-command').fill('undo')
+    await panel.getByTestId('ai-command').press('Enter')
+    const u = panel.getByTestId('ai-turn').first()
+    await u.getByTestId('ai-apply').click()
+    await u.getByTestId('ai-answer').waitFor()
+    if ((await headers()).includes('GST 18%')) throw new Error('undo did not restore')
+    await p.keyboard.press('Escape')
+    await p.goto(BASE + '/app/assistant', { waitUntil: 'load' })
+  })
+
   await step(`${label}: memory stays on the device and can be cleared`, async () => {
     const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('sheetease.ai.memory') ?? '{}').turns?.length ?? 0)
     if (!stored) throw new Error('nothing remembered')

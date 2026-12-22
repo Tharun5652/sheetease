@@ -8,6 +8,7 @@
 @custom-variant wide (@media (min-width: 48rem) and (min-height: 32rem));
 /* Phones turned sideways: the editor gives the bottom bar's room to the grid (its back button leads out). */
 @custom-variant short (@media (max-height: 31.99rem));
+@custom-variant narrow (@media not all and (min-width: 48rem) and (min-height: 32rem));
 @custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
 
 /* ---------- SheetEase design tokens ---------- */

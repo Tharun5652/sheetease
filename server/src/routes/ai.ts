@@ -7,6 +7,8 @@ import { z } from 'zod'
 import { db } from '../auth'
 import * as s from '../schema'
 import { type AppEnv, audit, requireAdmin, requireFresh, uid } from '../util'
+import { scanText } from '../../../src/ai/ingest/scan'
+import { fetchPage } from '../fetchPage'
 
 export const aiAdmin = new Hono<AppEnv>()
 aiAdmin.use('*', requireAdmin)
@@ -65,13 +67,27 @@ aiAdmin.post('/knowledge', async (c) => {
   if (!list.success) return c.json({ error: 'Each entry needs a title (2–120 characters) and a body (10–4000 characters).' }, 400)
   const by = c.get('user')!.email
   const ids: string[] = []
-  for (const k of list.data) { const id = uid('kb_'); ids.push(id); await db(c.env).insert(s.aiKnowledge).values({ id, ...k, updatedBy: by }) }
+  for (const k of list.data) {
+    const r = scanText(`${k.title}\n${k.body}`)
+    if (r.flags.includes('secret') || r.flags.includes('personal-data')) return c.json({ error: `“${k.title}” ${r.reasons.join(', ')}. Remove it first.` }, 400)
+    const flags = r.flags.join(',') || null
+    const id = uid('kb_'); ids.push(id)
+    await db(c.env).insert(s.aiKnowledge).values({ id, ...k, status: flags && k.status === 'published' ? 'draft' : k.status, flags, updatedBy: by })
+  }
   await audit(c, 'ai.knowledge.create', ids.join(','), { count: ids.length })
   return c.json({ ok: true, ids })
 })
 aiAdmin.patch('/knowledge/:id', async (c) => {
-  const p = Knowledge.partial().safeParse(await c.req.json().catch(() => null))
+  const raw = await c.req.json().catch(() => null) as { clearFlags?: boolean } | null
+  const p = Knowledge.extend({ folder: z.string().max(60).nullable(), tags: z.string().max(200).nullable() }).partial().safeParse(raw)
   if (!p.success) return c.json({ error: 'Bad request' }, 400)
+  const cur = await db(c.env).select({ flags: s.aiKnowledge.flags, body: s.aiKnowledge.body }).from(s.aiKnowledge).where(eq(s.aiKnowledge.id, c.req.param('id'))).get()
+  if (!cur) return c.json({ error: 'Not found' }, 404)
+  // Imported text that tried to instruct the assistant can't go live until an admin has read it and cleared the flag.
+  const flags = raw?.clearFlags ? null : p.data.body !== undefined ? (scanText(p.data.body).flags.join(',') || null) : cur.flags
+  if (p.data.body !== undefined && /secret|personal-data/.test(flags ?? '')) return c.json({ error: 'The text contains a secret or personal data. Remove it first.' }, 400)
+  if (p.data.status === 'published' && flags) return c.json({ error: 'This entry is flagged (' + flags + '). Read it, then clear the flag before publishing.', code: 'FLAGGED' }, 409)
+  ;(p.data as Record<string, unknown>).flags = flags
   await db(c.env).update(s.aiKnowledge).set({ ...p.data, updatedAt: new Date(), updatedBy: c.get('user')!.email }).where(eq(s.aiKnowledge.id, c.req.param('id')))
   await audit(c, 'ai.knowledge.update', c.req.param('id'), p.data)
   return c.json({ ok: true })
@@ -80,6 +96,77 @@ aiAdmin.delete('/knowledge/:id', async (c) => {
   await db(c.env).delete(s.aiKnowledge).where(eq(s.aiKnowledge.id, c.req.param('id')))
   await audit(c, 'ai.knowledge.delete', c.req.param('id'))
   return c.json({ ok: true })
+})
+
+// ── Imported knowledge sources ───────────────────────────────────────────────
+// The admin's browser extracts text from files, GitHub and web pages, shows a preview, and
+// sends the pieces chosen here. Everything is stored as a draft tied to its source and checked
+// again: pieces with secrets or personal data are refused; pieces that try to instruct the
+// assistant are kept flagged and cannot be published until an admin clears them.
+const Piece = z.object({ title: z.string().trim().min(2).max(120), body: z.string().trim().min(10).max(4000), keywords: z.string().max(300).optional(), category: Knowledge.shape.category.default('custom'), folder: z.string().max(60).optional(), tags: z.string().max(200).optional() })
+const SourceIn = z.object({
+  kind: z.enum(['file', 'github', 'website', 'manual', 'correction', 'workbook', 'image', 'audio', 'video']),
+  title: z.string().trim().min(1).max(160),
+  origin: z.string().trim().min(1).max(500),
+  detail: z.string().max(200).optional(),
+  licence: z.string().max(120).optional(),
+  bytes: z.number().int().min(0).max(100_000_000).default(0),
+  replace: z.boolean().default(false),
+  pieces: z.array(Piece).min(1).max(300),
+})
+aiAdmin.get('/sources', async (c) => c.json({ items: await db(c.env).select().from(s.aiSource).orderBy(desc(s.aiSource.importedAt)).limit(300) }))
+aiAdmin.post('/sources', async (c) => {
+  const p = SourceIn.safeParse(await c.req.json().catch(() => null))
+  if (!p.success) return c.json({ error: 'Each piece needs a title (2–120 characters) and text (10–4000 characters); at most 300 pieces.' }, 400)
+  const d = db(c.env), by = c.get('user')!.email
+  const refused: { title: string; reasons: string[] }[] = []
+  const keep: (z.infer<typeof Piece> & { flags: string | null })[] = []
+  for (const piece of p.data.pieces) {
+    const r = scanText(`${piece.title}\n${piece.body}`)
+    if (r.flags.includes('secret') || r.flags.includes('personal-data')) refused.push({ title: piece.title, reasons: r.reasons })
+    else keep.push({ ...piece, flags: r.flags.join(',') || null })
+  }
+  if (!keep.length) return c.json({ error: 'Every piece was refused (secrets or personal data).', refused }, 400)
+  // Importing the same origin again (a refresh) replaces its pieces that are not live yet.
+  let id = uid('src_')
+  const prev = p.data.replace ? await d.select({ id: s.aiSource.id }).from(s.aiSource).where(and(eq(s.aiSource.origin, p.data.origin), eq(s.aiSource.kind, p.data.kind))).get() : undefined
+  if (prev) { id = prev.id; await d.delete(s.aiKnowledge).where(and(eq(s.aiKnowledge.sourceId, id), eq(s.aiKnowledge.status, 'draft'))) }
+  const flagged = keep.filter((k) => k.flags).length
+  const row = { kind: p.data.kind, title: p.data.title, origin: p.data.origin, detail: p.data.detail ?? null, licence: p.data.licence ?? null, bytes: p.data.bytes, chunks: keep.length, flagged, status: 'review', importedAt: new Date(), importedBy: by }
+  if (prev) await d.update(s.aiSource).set(row).where(eq(s.aiSource.id, id))
+  else await d.insert(s.aiSource).values({ id, ...row })
+  for (let i = 0; i < keep.length; i += 20) {
+    await d.insert(s.aiKnowledge).values(keep.slice(i, i + 20).map((k) => ({ id: uid('kb_'), title: k.title, body: k.body, keywords: k.keywords ?? null, category: k.category, folder: k.folder ?? null, tags: k.tags ?? null, flags: k.flags, status: 'draft', sourceId: id, updatedBy: by })))
+  }
+  await audit(c, prev ? 'ai.source.refresh' : 'ai.source.import', id, { kind: p.data.kind, origin: p.data.origin.slice(0, 200), pieces: keep.length, refused: refused.length, flagged })
+  return c.json({ ok: true, id, stored: keep.length, flagged, refused })
+})
+aiAdmin.delete('/sources/:id', async (c) => {
+  const id = c.req.param('id'), d = db(c.env)
+  // Drafts go; anything already published is archived (it leaves the next release, and the
+  // current release keeps working until then).
+  await d.delete(s.aiKnowledge).where(and(eq(s.aiKnowledge.sourceId, id), eq(s.aiKnowledge.status, 'draft')))
+  await d.update(s.aiKnowledge).set({ status: 'archived', updatedAt: new Date() }).where(eq(s.aiKnowledge.sourceId, id))
+  await d.update(s.aiSource).set({ status: 'removed' }).where(eq(s.aiSource.id, id))
+  await audit(c, 'ai.source.remove', id)
+  return c.json({ ok: true })
+})
+/** AI security: recent AI-related admin actions and what is waiting for review. Real rows only. */
+aiAdmin.get('/security', async (c) => {
+  const d = db(c.env)
+  const log = await d.select({ at: s.auditLog.at, actor: s.auditLog.actorEmail, action: s.auditLog.action, target: s.auditLog.target }).from(s.auditLog).where(sql`${s.auditLog.action} like 'ai.%' or (${s.auditLog.action} = 'flag.update' and ${s.auditLog.target} = 'ai-assistant')`).orderBy(desc(s.auditLog.at)).limit(100)
+  const [k] = await d.select({ flagged: sql<number>`sum(case when ${s.aiKnowledge.flags} is not null then 1 else 0 end)`, drafts: sql<number>`sum(case when ${s.aiKnowledge.status} = 'draft' then 1 else 0 end)`, imported: sql<number>`sum(case when ${s.aiKnowledge.sourceId} is not null then 1 else 0 end)` }).from(s.aiKnowledge)
+  const [src] = await d.select({ n: sql<number>`count(*)`, review: sql<number>`sum(case when ${s.aiSource.status} = 'review' then 1 else 0 end)` }).from(s.aiSource)
+  const flagged = await d.select({ id: s.aiKnowledge.id, title: s.aiKnowledge.title, flags: s.aiKnowledge.flags, sourceId: s.aiKnowledge.sourceId }).from(s.aiKnowledge).where(sql`${s.aiKnowledge.flags} is not null`).limit(50)
+  return c.json({ log, counts: { flagged: Number(k?.flagged ?? 0), drafts: Number(k?.drafts ?? 0), imported: Number(k?.imported ?? 0), sources: Number(src?.n ?? 0), sourcesInReview: Number(src?.review ?? 0) }, flagged })
+})
+/** Server-side page fetch for the import preview (the browser can't read most sites directly). */
+aiAdmin.post('/fetch-url', async (c) => {
+  const body = await c.req.json().catch(() => null) as { url?: string } | null
+  const r = await fetchPage(String(body?.url ?? ''))
+  if ('error' in r) return c.json({ error: r.error }, 400)
+  await audit(c, 'ai.source.fetch', r.url.slice(0, 200), { bytes: r.bytes })
+  return c.json(r)
 })
 
 // ── Dataset ──────────────────────────────────────────────────────────────────
@@ -157,6 +244,8 @@ aiAdmin.post('/releases', requireFresh, async (c) => {
   const version = Number(last?.v ?? 0) + 1
   await d.update(s.aiRelease).set({ status: 'superseded' }).where(eq(s.aiRelease.status, 'published'))
   await d.insert(s.aiRelease).values({ id: uid('rel_'), version, notes: p.data.notes, snapshot: JSON.stringify(entries), rollout: p.data.rollout, createdBy: c.get('user')!.email })
+  // Record which release first carried each imported source.
+  await d.run(sql`update ai_source set knowledge_version = ${version}, status = 'approved' where knowledge_version is null and status != 'removed' and id in (select source_id from ai_knowledge where status = 'published' and source_id is not null)`)
   await audit(c, 'ai.release.publish', String(version), { entries: entries.length, rollout: p.data.rollout })
   return c.json({ ok: true, version, entries: entries.length })
 })
