@@ -1,5 +1,20 @@
 # Testing results
 
+## 5.0 run (22 December 2026)
+
+| Check | Command | Result |
+|---|---|---|
+| TypeScript (app and API) | `npx tsc --noEmit -p .`, `cd server && npx tsc --noEmit -p .` | Pass, 0 errors |
+| Unit tests | `npx vitest run` | **123 / 123 pass** (14 files; new: `ingest.test.ts` 15, `sequence.test.ts` 3) |
+| API end to end | `cd server && node test/api.mjs` | **128 / 128 pass** (18 new: knowledge import, flags, refresh, removal, page-fetch address checks) |
+| Browser suites (local stack) | smoke, ribbon, beta, phase2, admin, tabs, ai, ai-studio | **all pass**, no page errors |
+| Mobile layout | `npm run test:e2e:mobile` | see below |
+| Live API | `D1_REMOTE=1 node server/test/live.mjs` | **17 / 17 pass** |
+| Live browser | `BASE_URL=https://sheetease.sheetease.workers.dev` with `e2e/ai.mjs`, `e2e/admin.mjs`, `e2e/ai-studio.mjs` (`D1_REMOTE=1` skips the emergency-stop step so real users are not affected) | **all pass** |
+
+Not done: no test on a real iPhone or in Safari/WebKit (not installed here, and its download is
+blocked). Chromium phone emulation is not Safari.
+
 Run on 20 December 2026 in the build environment: Linux, Node 22, Google Chrome (headless, via Playwright), `wrangler dev` 4.176 with a local D1 database. The app was built with `npm run build` and served by the Worker, so the browser tests exercise the same app + API that `wrangler deploy` ships.
 
 ## Summary (3.0 public beta, final run 20 December 2026)
@@ -34,7 +49,7 @@ All browser suites ran against `wrangler dev` (`BASE_URL=http://127.0.0.1:8787`,
 ## Mobile layout (`e2e/mobile-strict.mjs`, since 5.0)
 
 `npm run test:e2e:mobile` (needs the local stack). Signs in as a test Super Admin and opens 25 app
-screens, all 12 Super Admin sections and all 6 AI Control Centre screens at 320, 360, 375, 390, 414,
+screens, all 12 Super Admin sections and all 9 AI Control Centre modules at 320, 360, 375, 390, 414,
 430 and 768 px. A screen fails when:
 
 - the page can scroll sideways;

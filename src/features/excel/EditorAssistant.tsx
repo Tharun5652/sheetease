@@ -27,8 +27,10 @@ export function EditorAssistant({ wb, sheetId }: { wb: Workbook; sheetId: string
     <>
       <button type="button" data-testid="editor-ask" aria-label="Ask SheetEase" aria-expanded={open} onClick={() => setOpen((v) => !v)}
         className={cn('no-print press fixed right-4 z-40 flex h-12 items-center gap-2 rounded-full bg-[#790B13] px-4 text-[14px] font-semibold text-[#FFF0DC] shadow-[0_8px_24px_rgb(69_6_9/.35)]',
-          'bottom-[calc(96px+var(--safe-bottom))] wide:right-6 wide:bottom-16 short:bottom-[calc(12px+var(--safe-bottom))]', open && 'narrow:hidden')}>
-        <Brain className="size-5" /> <span className="max-[359px]:sr-only">Ask</span>
+          // Above the bottom bar, the sheet tabs and the sentence box, so it never covers a control;
+          // in phone landscape (no bottom bar) a small round button beside the sheet tabs.
+          'bottom-[calc(196px+var(--safe-bottom))] wide:right-6 wide:bottom-[128px] short:bottom-[calc(8px+var(--safe-bottom))] short:h-11 short:w-11 short:justify-center short:px-0', open && 'narrow:hidden')}>
+        <Brain className="size-5" /> <span className="max-[359px]:sr-only short:sr-only">Ask</span>
       </button>
       {open && (
         <>

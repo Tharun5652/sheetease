@@ -349,7 +349,7 @@ export default function Editor() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-64px)] flex-col md:h-[calc(100dvh-72px)]">
+    <div className="flex h-[calc(100dvh-64px)] flex-col md:h-[calc(100dvh-72px)] short:h-dvh!">
       {/* Header */}
       <div className="no-print flex items-center gap-2 border-b border-line bg-bg/70 px-3 py-2.5 max-sm:gap-1.5 md:px-5">
         <GlassButton size="md" aria-label="Back to files" className="w-10 !px-0" icon={<ArrowLeft />} onClick={() => nav('/app/files')} />
@@ -402,7 +402,7 @@ export default function Editor() {
           <GlassButtonGroupSeparator />
           <GlassButtonGroupItem aria-label="Toggle the side panel" onClick={() => setPanel(panel ? null : activeRow ? { kind: 'record', rowId: activeRow.id } : { kind: 'column', colId: (activeCol ?? sheet.columns[0]).id })}><PanelRight /></GlassButtonGroupItem>
         </GlassButtonGroup>
-        <div className="flex min-w-0 basis-full items-center gap-2 md:ml-1 md:basis-auto md:flex-1">
+        <div className="flex min-w-0 basis-full items-center gap-2 md:ml-1 md:basis-auto md:flex-1 short:basis-0 short:flex-1">
           <div className="relative min-w-0 flex-1 md:max-w-xs">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this sheet" aria-label="Search this sheet" className="field !h-10 !rounded-full pl-9" />
@@ -587,8 +587,8 @@ export default function Editor() {
       {menu && ctx && <ContextMenu x={menu.x} y={menu.y} ctx={ctx} wb={wb} close={() => setMenu(null)} open={setDialog} onDelete={confirmDelete} onMerge={doMerge} onColumn={() => activeCol && setPanel({ kind: 'column', colId: activeCol.id })} />}
 
       {/* Sheet tabs + quick add */}
-      <div className="no-print border-t border-line bg-bg/80 pb-[calc(84px+var(--safe-bottom))] md:pb-0">
-        <form className="flex items-center gap-2 px-3 py-2 md:px-5" onSubmit={(e) => { e.preventDefault(); quickAdd() }}>
+      <div className="no-print border-t border-line bg-bg/80 pb-[calc(84px+var(--safe-bottom))] md:pb-0 short:pb-[var(--safe-bottom)]!">
+        <form className="flex items-center gap-2 px-3 py-2 md:px-5 short:hidden" onSubmit={(e) => { e.preventDefault(); quickAdd() }}>
           <Sparkles className="size-4 shrink-0 text-accent" />
           <input value={sentence} onChange={(e) => setSentence(e.target.value)} className="h-9 min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint" placeholder={`Type a record in plain words, e.g. “${exampleFor(sheet.columns)}”`} aria-label="Add a record in plain words" />
           <GlassButton size="sm" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" type="submit" disabled={!sentence.trim()}>Add</GlassButton>

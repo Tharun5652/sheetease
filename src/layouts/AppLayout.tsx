@@ -166,9 +166,10 @@ function TopBar() {
   )
 }
 
-function MobileHeader({ onSearch }: { onSearch: () => void }) {
+function MobileHeader({ onSearch, editor }: { onSearch: () => void; editor: boolean }) {
+  // In phone landscape the editor needs every row of height for the grid; it has its own back button.
   return (
-    <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/85 px-4 pt-[calc(10px+var(--safe-top))] pb-2.5 backdrop-blur-xl wide:hidden">
+    <header className={cn('no-print sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/85 px-4 pt-[calc(10px+var(--safe-top))] pb-2.5 backdrop-blur-xl wide:hidden', editor && 'short:hidden')}>
       <NavLink to="/app" aria-label="Home"><Wordmark /></NavLink>
       <div className="flex items-center gap-2">
         <GlassButton size="md" aria-label="Search" className="w-10 !px-0" icon={<Search />} onClick={onSearch} />
@@ -332,7 +333,7 @@ export default function AppLayout() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <MobileHeader onSearch={() => setSearch(true)} />
+        <MobileHeader onSearch={() => setSearch(true)} editor={loc.pathname.startsWith('/app/w/')} />
         <AnimatePresence mode="wait" initial={false}>
           <motion.main
             key={loc.pathname.split('/').slice(0, 4).join('/')}

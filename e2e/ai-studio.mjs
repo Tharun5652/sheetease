@@ -6,7 +6,7 @@ import { chromium } from 'playwright'
 
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:8787'
 const server = new URL('../server/', import.meta.url)
-const sql = (q) => execSync(`npx wrangler d1 execute sheetease --local --command ${JSON.stringify(q)}`, { cwd: server, stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).toString()
+const sql = (q) => execSync(`npx wrangler d1 execute sheetease --${process.env.D1_REMOTE ? 'remote' : 'local'} --command ${JSON.stringify(q)}`, { cwd: server, stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).toString()
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
 let failed = 0
 const problems = []
@@ -102,7 +102,8 @@ for (const [name, viewport] of [['desktop', { width: 1366, height: 860 }], ['pho
 }
 
 // Age the session past 30 minutes: switching the assistant off must ask for the password first.
-await step('sensitive action asks for the password again after 30 minutes, then goes through', async () => {
+// Skipped against production (D1_REMOTE): it would switch the assistant off for real users.
+if (!process.env.D1_REMOTE) await step('sensitive action asks for the password again after 30 minutes, then goes through', async () => {
   sql(`update session set created_at = ${Date.now() - 2 * 3600_000} where user_id = (select id from user where email = '${email}')`)
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, storageState: state })
   await ctx.addInitScript(() => localStorage.setItem('sheetease.ui', JSON.stringify({ state: { onboarded: true }, version: 0 })))
