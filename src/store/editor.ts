@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import type { CellValue, Column, Row, Sheet, Workbook } from '@/types'
 import { db } from '@/database/db'
-import { logActivity, newRow, saveWorkbook, snapshot } from '@/database/repo'
+import { logActivity, newRow, saveWorkbook, snapshot, workbookChannel } from '@/database/repo'
 
 const LIMIT = 100
 
@@ -144,5 +144,27 @@ export function resolveDefault(v: CellValue): CellValue {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => void useEditor.getState().flush())
+  // Closing the tab while a change is still on its way to storage (or failing to save): ask first.
+  window.addEventListener('beforeunload', (e) => {
+    const { dirty, saveError } = useEditor.getState()
+    if (dirty || saveError) { void useEditor.getState().flush(); e.preventDefault() }
+  })
+  // The same workbook saved in another tab: take that version if nothing is waiting here,
+  // otherwise say so (the newer save wins; Version History keeps earlier states).
+  let warned = ''
+  workbookChannel?.addEventListener('message', (e: MessageEvent<{ id: string; updatedAt: number }>) => {
+    const st = useEditor.getState()
+    if (!st.wb || st.wb.id !== e.data?.id) return
+    if (!st.dirty) {
+      void db.workbooks.get(e.data.id).then((fresh) => {
+        const now = useEditor.getState()
+        if (!fresh || now.wb?.id !== fresh.id || now.dirty) return
+        useEditor.setState({ wb: fresh, sheetId: fresh.sheets.some((s) => s.id === now.sheetId) ? now.sheetId : fresh.sheets[0]?.id ?? null, past: [...now.past, now.wb].slice(-LIMIT), future: [] })
+      })
+    } else if (warned !== st.wb.id) {
+      warned = st.wb.id
+      void import('@/components/shared/notify').then(({ notify }) => notify.info('This workbook is also open in another tab', 'Changes made here and there replace each other. Keep editing in one tab; Version History has earlier states.'))
+    }
+  })
   document.addEventListener('visibilitychange', () => document.hidden && void useEditor.getState().flush())
 }

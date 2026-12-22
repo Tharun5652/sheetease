@@ -47,7 +47,7 @@ function Sidebar() {
   const isAdmin = account.user?.role === 'admin'
   const backupOld = !lastBackupAt || Date.now() - lastBackupAt > 7 * 86400000
   return (
-    <aside className={cn('no-print sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface/70 transition-[width] duration-300 ease-out md:flex', collapsed ? 'w-[76px]' : 'w-[264px]')}>
+    <aside className={cn('no-print sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface/70 transition-[width] duration-300 ease-out wide:flex', collapsed ? 'w-[76px]' : 'w-[264px]')}>
       <div className={cn('flex h-16 items-center px-4', collapsed ? 'justify-center' : 'justify-between')}>
         <NavLink to="/app" aria-label="SheetEase home">{collapsed ? <LogoMark size={32} /> : <Wordmark />}</NavLink>
         {!collapsed && (
@@ -152,7 +152,7 @@ function TopBar() {
   const shield = useUI((s) => s.privacyShield)
   const set = useUI((s) => s.set)
   return (
-    <header className="no-print sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-bg/80 px-6 backdrop-blur-xl md:flex">
+    <header className="no-print sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-bg/80 px-6 backdrop-blur-xl wide:flex">
       <div className="max-w-[560px] min-w-0 flex-1">
         <CommandCentre />
       </div>
@@ -168,7 +168,7 @@ function TopBar() {
 
 function MobileHeader({ onSearch }: { onSearch: () => void }) {
   return (
-    <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/85 px-4 pt-[calc(10px+var(--safe-top))] pb-2.5 backdrop-blur-xl md:hidden">
+    <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/85 px-4 pt-[calc(10px+var(--safe-top))] pb-2.5 backdrop-blur-xl wide:hidden">
       <NavLink to="/app" aria-label="Home"><Wordmark /></NavLink>
       <div className="flex items-center gap-2">
         <GlassButton size="md" aria-label="Search" className="w-10 !px-0" icon={<Search />} onClick={onSearch} />
@@ -190,7 +190,7 @@ function MobileNav({ onCreate }: { onCreate: () => void }) {
     { key: 'more', to: '/app/more', icon: <MenuIcon />, match: (p: string) => !['/app', '/app/files', '/app/assistant'].includes(p) && !p.startsWith('/app/w/') && !p.startsWith('/app/files') },
   ]
   return (
-    <nav aria-label="Main" className="no-print fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(12px+var(--safe-bottom))] md:hidden">
+    <nav aria-label="Main" className="no-print fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(12px+var(--safe-bottom))] wide:hidden">
       <GlassButtonGroup aria-label="Main navigation" size="lg" className="bg-[#FFFAF3]/80 text-[#28090C] shadow-lift dark:bg-[#2f070b]/80 dark:text-[#FFF0DC]">
         {items.map((it) => {
           const active = it.match(loc.pathname)
@@ -215,7 +215,7 @@ function MobileNav({ onCreate }: { onCreate: () => void }) {
 function MobileSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-[70] bg-bg/92 px-4 pt-[calc(16px+var(--safe-top))] backdrop-blur-xl md:hidden" role="dialog" aria-label="Search">
+    <div className="fixed inset-0 z-[70] bg-bg/92 px-4 pt-[calc(16px+var(--safe-top))] backdrop-blur-xl wide:hidden" role="dialog" aria-label="Search">
       <div className="mb-4 flex justify-end">
         <GlassButton size="md" aria-label="Close search" className="w-10 !px-0" icon={<X />} onClick={onClose} />
       </div>
@@ -309,7 +309,7 @@ export default function AppLayout() {
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? undefined : { opacity: 0, y: -4 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className={cn('min-w-0 flex-1', editor ? '' : 'mx-auto w-full max-w-[1280px] px-4 pt-6 pb-32 md:px-8 md:pt-8 md:pb-12')}
+            className={cn('min-w-0 flex-1', editor ? '' : 'mx-auto w-full max-w-[1280px] px-4 pt-6 pb-32 wide:px-8 wide:pt-8 wide:pb-12')}
           >
             {!editor && <AnnouncementBar />}
             <Outlet />
@@ -328,7 +328,7 @@ export default function AppLayout() {
 
 function ConsentCard({ onDone }: { onDone: (ok: boolean) => void }) {
   return (
-    <aside role="region" aria-label="Usage statistics" className="panel fixed right-4 bottom-24 z-40 max-w-sm p-4 shadow-lift md:bottom-6">
+    <aside role="region" aria-label="Usage statistics" className="panel fixed right-4 bottom-24 z-40 max-w-sm p-4 shadow-lift wide:bottom-6">
       <p className="text-[14px] font-semibold">Help make SheetEase better?</p>
       <p className="mt-1 text-[13px] text-muted">Share anonymous usage counts, like how many Excel files were exported today. Never file names, records, photos or anything you type. Change this any time in Account.</p>
       <div className="mt-3 flex gap-2">

@@ -3,6 +3,9 @@
 @import '@fontsource-variable/inter';
 
 /* Dark mode: the app sets both .dark and data-theme=dark on <html>; the Liquid Glass kit reads either. */
+/* Room for the desktop shell (sidebar, ribbon): at least 768 px wide AND 512 px tall, so phones
+   turned sideways keep the phone layout instead of squeezing the grid out of view. */
+@custom-variant wide (@media (min-width: 48rem) and (min-height: 32rem));
 @custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
 
 /* ---------- SheetEase design tokens ---------- */

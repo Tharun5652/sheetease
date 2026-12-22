@@ -18,7 +18,15 @@ export async function createWorkbook(name: string, sheets: Sheet[] = [newSheet('
   return wb
 }
 
-export const saveWorkbook = (wb: Workbook) => db.workbooks.put({ ...wb, updatedAt: Date.now() })
+/** Tells other tabs of SheetEase that a workbook was saved, so a stale copy open there is not saved over it. */
+export const workbookChannel: BroadcastChannel | null = typeof BroadcastChannel === 'function' ? new BroadcastChannel('sheetease.workbooks') : null
+
+export async function saveWorkbook(wb: Workbook) {
+  const updatedAt = Date.now()
+  const key = await db.workbooks.put({ ...wb, updatedAt })
+  workbookChannel?.postMessage({ id: wb.id, updatedAt })
+  return key
+}
 
 export async function duplicateWorkbook(wb: Workbook) {
   await ensureProjectSlot()

@@ -183,7 +183,7 @@ export default function FormEntry() {
           </div>
         )}
       </form>
-      <div className="fixed bottom-[calc(84px+var(--safe-bottom))] left-1/2 z-30 flex w-max -translate-x-1/2 gap-2 rounded-full border border-line bg-[#FFFAF3]/85 p-1.5 shadow-lift backdrop-blur-xl md:sticky md:bottom-8 md:left-auto md:mx-auto md:mt-6 md:translate-x-0 dark:bg-[#2f070b]/85">
+      <div className="fixed bottom-[calc(84px+var(--safe-bottom))] left-1/2 z-30 flex w-max -translate-x-1/2 gap-2 rounded-full border border-line bg-[#FFFAF3]/85 p-1.5 shadow-lift backdrop-blur-xl wide:sticky wide:bottom-8 wide:left-auto wide:mx-auto wide:mt-6 wide:translate-x-0 dark:bg-[#2f070b]/85">
         <GlassButton size="lg" aria-label="Undo last saved record" className="w-12 !px-0" icon={<Undo2 />} onClick={undo} disabled={!saved} />
         <GlassActionButton key={resetKey} size="lg" material="tinted" className="bg-[#790B13] text-[#FFF0DC] data-[state=success]:bg-[#1f7a4d]" pendingLabel="Saving" successLabel="Saved" resetAfter={900} icon={<Check />} onAction={save}>
           Save record

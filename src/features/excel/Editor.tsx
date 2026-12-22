@@ -429,7 +429,7 @@ export default function Editor() {
 
       {/* Ribbon + formula bar */}
       {view === 'grid' && ctx && (
-        <div className="hidden md:block">
+        <div className="hidden wide:block">
           <Ribbon
             wb={wb}
             ctx={ctx}

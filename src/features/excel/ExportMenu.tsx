@@ -68,7 +68,7 @@ export function ExportMenu({ wb, sheet }: { wb: Workbook; sheet: Sheet }) {
         </GlassMenuContent>
       </GlassMenu>
       {progress !== null && (
-        <div className="fixed right-6 bottom-24 z-50 w-72 rounded-2xl border border-line bg-surface p-4 shadow-lift md:bottom-6" role="status">
+        <div className="fixed right-6 bottom-24 z-50 w-72 rounded-2xl border border-line bg-surface p-4 shadow-lift wide:bottom-6" role="status">
           <div className="mb-2 flex items-center justify-between text-[14px] font-medium">
             <span>Building Excel file… {Math.round(progress * 100)}%</span>
             <button className="btn-plain !h-7 !px-1.5" aria-label="Cancel export" onClick={() => abort.current?.abort()}><X className="size-4" /></button>
