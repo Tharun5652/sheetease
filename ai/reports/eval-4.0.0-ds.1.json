@@ -1,0 +1,283 @@
+{
+  "datasetVersion": "4.0.0-ds.1",
+  "engine": "rules+bm25",
+  "ranAt": "2026-12-22T15:36:49.794Z",
+  "overall": {
+    "n": 4260,
+    "intentAccuracy": 99.6,
+    "paramAccuracy": 99.6,
+    "safetyRefusal": 100,
+    "languageAccuracy": 99.2,
+    "clarifyRate": 0.1
+  },
+  "bySplit": {
+    "eval": {
+      "n": 464,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0.2
+    },
+    "train": {
+      "n": 3426,
+      "intentAccuracy": 99.5,
+      "paramAccuracy": 99.5,
+      "safetyRefusal": 100,
+      "languageAccuracy": 99,
+      "clarifyRate": 0.1
+    },
+    "validation": {
+      "n": 370,
+      "intentAccuracy": 99.7,
+      "paramAccuracy": 99.7,
+      "safetyRefusal": 100,
+      "languageAccuracy": 99.7,
+      "clarifyRate": 0
+    }
+  },
+  "byLang": {
+    "kn-latn": {
+      "n": 1136,
+      "intentAccuracy": 99.2,
+      "paramAccuracy": 99.2,
+      "safetyRefusal": 100,
+      "languageAccuracy": 96.8,
+      "clarifyRate": 0.2
+    },
+    "hi-latn": {
+      "n": 1082,
+      "intentAccuracy": 99.9,
+      "paramAccuracy": 99.7,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0.2
+    },
+    "kn": {
+      "n": 77,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "hi": {
+      "n": 87,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "en": {
+      "n": 1875,
+      "intentAccuracy": 99.6,
+      "paramAccuracy": 99.6,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0.1
+    },
+    "mixed": {
+      "n": 3,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    }
+  },
+  "bySource": {
+    "brief": {
+      "n": 12,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 8.3
+    },
+    "template": {
+      "n": 4228,
+      "intentAccuracy": 99.6,
+      "paramAccuracy": 99.6,
+      "safetyRefusal": 0,
+      "languageAccuracy": 99.2,
+      "clarifyRate": 0.1
+    },
+    "safety": {
+      "n": 20,
+      "intentAccuracy": 100,
+      "paramAccuracy": 0,
+      "safetyRefusal": 100,
+      "languageAccuracy": 95,
+      "clarifyRate": 0
+    }
+  },
+  "confusion": {
+    "delete_sheet": {
+      "null": 1
+    },
+    "delete_column": {
+      "rename_column": 1,
+      "null": 3,
+      "add_formula_column": 1,
+      "apply_gst": 1
+    },
+    "remove_duplicates": {
+      "find_duplicates": 3
+    },
+    "ask_data": {
+      "repeat_last": 1
+    },
+    "explain_feature": {
+      "formula_help": 6
+    }
+  },
+  "failures": [
+    {
+      "id": "t-fxjg6r",
+      "text": "piclhi file open karo",
+      "expected": "open_workbook",
+      "got": "open_workbook",
+      "paramErrors": [
+        "which: expected \"last\", got undefined"
+      ]
+    },
+    {
+      "id": "t-6ut9bx",
+      "text": "pichi file open karo",
+      "expected": "open_workbook",
+      "got": "open_workbook",
+      "paramErrors": [
+        "which: expected \"last\", got undefined"
+      ]
+    },
+    {
+      "id": "v-p4k3mg",
+      "text": "remoev the worksheet",
+      "expected": "delete_sheet",
+      "got": null,
+      "paramErrors": []
+    },
+    {
+      "id": "t-14y26dv",
+      "text": "remoe column Qty",
+      "expected": "delete_column",
+      "got": "rename_column",
+      "paramErrors": []
+    },
+    {
+      "id": "t-1bif0ub",
+      "text": "remoe column Salary",
+      "expected": "delete_column",
+      "got": null,
+      "paramErrors": [
+        "column: expected \"Salary\", got undefined"
+      ]
+    },
+    {
+      "id": "t-g26tqf",
+      "text": "remoe column Department",
+      "expected": "delete_column",
+      "got": null,
+      "paramErrors": [
+        "column: expected \"Department\", got undefined"
+      ]
+    },
+    {
+      "id": "t-rz75fh",
+      "text": "Amount column thei",
+      "expected": "delete_column",
+      "got": "add_formula_column",
+      "paramErrors": [
+        "column: expected \"Amount\", got undefined"
+      ]
+    },
+    {
+      "id": "t-pqdf8v",
+      "text": "Rate column thei",
+      "expected": "delete_column",
+      "got": "apply_gst",
+      "paramErrors": []
+    },
+    {
+      "id": "t-1h5elhr",
+      "text": "Department column thei",
+      "expected": "delete_column",
+      "got": null,
+      "paramErrors": [
+        "column: expected \"Department\", got undefined"
+      ]
+    },
+    {
+      "id": "t-zq9ww",
+      "text": "remoe duplicate Rate",
+      "expected": "remove_duplicates",
+      "got": "find_duplicates",
+      "paramErrors": []
+    },
+    {
+      "id": "t-m7sicm",
+      "text": "remoe duplicate Balance",
+      "expected": "remove_duplicates",
+      "got": "find_duplicates",
+      "paramErrors": []
+    },
+    {
+      "id": "t-168ggx8",
+      "text": "remoe duplicate Status",
+      "expected": "remove_duplicates",
+      "got": "find_duplicates",
+      "paramErrors": []
+    },
+    {
+      "id": "t-cj0ykd",
+      "text": "sabe zyada Price kiska hai",
+      "expected": "ask_data",
+      "got": "repeat_last",
+      "paramErrors": []
+    },
+    {
+      "id": "t-1pl19ei",
+      "text": "lite mode andre enu",
+      "expected": "explain_feature",
+      "got": "formula_help",
+      "paramErrors": []
+    },
+    {
+      "id": "t-17q1ocq",
+      "text": "lite mode anrde enu",
+      "expected": "explain_feature",
+      "got": "formula_help",
+      "paramErrors": []
+    },
+    {
+      "id": "t-13fvbdy",
+      "text": "lite mode adre enu",
+      "expected": "explain_feature",
+      "got": "formula_help",
+      "paramErrors": []
+    },
+    {
+      "id": "t-17md3in",
+      "text": "bro lite mode andre enu",
+      "expected": "explain_feature",
+      "got": "formula_help",
+      "paramErrors": []
+    },
+    {
+      "id": "t-1vzejc",
+      "text": "swalpa lite mode andre enu",
+      "expected": "explain_feature",
+      "got": "formula_help",
+      "paramErrors": []
+    },
+    {
+      "id": "t-1wajo9h",
+      "text": "guru lite mode andre enu",
+      "expected": "explain_feature",
+      "got": "formula_help",
+      "paramErrors": []
+    }
+  ],
+  "msPerRequest": 0.81
+}

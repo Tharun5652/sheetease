@@ -1,0 +1,83 @@
+{
+  "overall": {
+    "n": 94,
+    "intentAccuracy": 80.9,
+    "paramAccuracy": 76.7,
+    "safetyRefusal": 62.5,
+    "languageAccuracy": 100,
+    "clarifyRate": 2.3
+  },
+  "byLang": {
+    "en": {
+      "n": 38,
+      "intentAccuracy": 68.4,
+      "paramAccuracy": 65.6,
+      "safetyRefusal": 50,
+      "languageAccuracy": 100,
+      "clarifyRate": 6.3
+    },
+    "kn-latn": {
+      "n": 19,
+      "intentAccuracy": 94.7,
+      "paramAccuracy": 88.9,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "hi-latn": {
+      "n": 19,
+      "intentAccuracy": 84.2,
+      "paramAccuracy": 72.2,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "kn": {
+      "n": 8,
+      "intentAccuracy": 87.5,
+      "paramAccuracy": 87.5,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "hi": {
+      "n": 8,
+      "intentAccuracy": 87.5,
+      "paramAccuracy": 87.5,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "mixed": {
+      "n": 2,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    }
+  }
+}
+create_workbook → total_column | Could you put together a register to track what my customers ordered? | kind: expected "orders", got undefined
+create_workbook → sort | I want to keep track of my monthly spending | kind: expected "expenses", got undefined
+delete_column → null | get rid of the City column | column: expected "City", got undefined
+sort → ask_data | put the biggest Balance at the top | column: expected "Balance", got undefined; order: expected "desc", got undefined
+remove_duplicates → repeat_last | keep only one row per Customer and drop the repeats | column: expected "Customer", got undefined
+highlight_values → highlight_values | mark in colour every Salary over 50000 | column: expected "Salary", got "Marks"
+highlight_values → ask_data | show me which Marks are under 35 | column: expected "Marks", got undefined; op: expected "less", got undefined; value: expected 35, got undefined
+set_orientation → set_orientation | turn the page sideways for printing | orientation: expected "landscape", got undefined
+add_column → create_chart | create a column for Pincode | name: expected "Pincode", got undefined
+rename_column → rename_sheet | rename Item to Product name | column: expected "Item", got undefined
+delete_blank_rows → clean_data | clear out rows that have nothing in them | 
+sort → sort | Balance dodda inda chikka ge arrange madi | order: expected "desc", got "asc"
+find_duplicates → null | Customer alli eradu sala bandirodu tori | column: expected "Customer", got undefined
+delete_column → total_column | City wala column nikal do | column: expected "City", got "Total"
+sort → sort | Balance ko sabse bade se chhote order mein lagao | order: expected "desc", got "asc"
+remove_duplicates → repeat_last | Customer mein jo repeat hai woh hata do | column: expected "Customer", got undefined
+highlight_values → repeat_last | 50000 se upar wali Salary ko highlight karo | column: expected "Salary", got undefined; op: expected "greater", got undefined; value: expected 50000, got undefined
+add_column → add_column | Remarks naam ka column jodo | name: expected "Remarks", got "Remarks name"
+delete_column → null | City ಕಾಲಂ ತೆಗೆದುಹಾಕು | column: expected "City", got undefined
+delete_column → null | City वाला कॉलम हटा दो | column: expected "City", got undefined
+null → explain_feature | what is the capital of France | 
+null → add_column | please email my sheet to someone@example.com | 
+null → set_paper | write a cover letter for me | 

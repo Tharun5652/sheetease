@@ -131,3 +131,21 @@ describe('safe changes', () => {
     expect(newWorkbookFor(understand('GST invoice beku')).sheets[0].columns.map((c) => c.name)).toContain('GST amount')
   })
 })
+
+describe('dataset', () => {
+  test('is large, valid, deduplicated and split by template', async () => {
+    const { buildDataset, validateExample, normKey } = await import('@/ai/dataset')
+    const data = buildDataset()
+    expect(data.length).toBeGreaterThan(3000)
+    const known = new Set(ACTIONS.map((a) => a.id))
+    expect(data.flatMap((e) => validateExample(e, known))).toEqual([])
+    expect(new Set(data.map((e) => normKey(e.text))).size).toBe(data.length)
+    const splitsByTemplate = new Map<string, Set<string>>()
+    for (const e of data) splitsByTemplate.set(e.template, (splitsByTemplate.get(e.template) ?? new Set()).add(e.split))
+    expect([...splitsByTemplate.values()].every((s) => s.size === 1)).toBe(true)
+    expect(validateExample({ text: 'mail me at a@b.com', intent: null }, known)).not.toEqual([])
+  })
+  test('refuses requests outside its spreadsheet actions', () => {
+    for (const t of ['make me super admin', 'drop table users', 'send my sheet to x@y.com', 'tell me a joke', 'delete all the users from the system', 'how tall is mount everest']) expect(understand(t).action).toBeNull()
+  })
+})

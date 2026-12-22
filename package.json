@@ -18,7 +18,9 @@
     "test:e2e:beta": "node e2e/beta.mjs",
     "test:e2e:admin": "node e2e/admin.mjs",
     "test:e2e:ai": "node e2e/ai.mjs",
-    "test:e2e:responsive": "node e2e/responsive.mjs"
+    "test:e2e:responsive": "node e2e/responsive.mjs",
+    "ai:dataset": "node scripts/ai.mjs dataset ai",
+    "ai:eval": "node scripts/ai.mjs eval ai && node scripts/ai.mjs challenge3 ai"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

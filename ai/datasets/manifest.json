@@ -1,0 +1,27 @@
+{
+  "version": "4.0.0-ds.1",
+  "knowledgeVersion": "4.0.0-kb.1",
+  "total": 4260,
+  "splits": {
+    "train": 3426,
+    "validation": 370,
+    "eval": 464
+  },
+  "byLanguage": {
+    "kn-latn": 1136,
+    "hi-latn": 1082,
+    "kn": 77,
+    "hi": 87,
+    "en": 1875,
+    "mixed": 3
+  },
+  "bySource": {
+    "brief": 12,
+    "template": 4228,
+    "safety": 20
+  },
+  "intents": 32,
+  "knowledgeEntries": 322,
+  "synthetic": true,
+  "note": "Generated from hand-written templates; splits are per template so eval phrasings are unseen. Not real user data."
+}

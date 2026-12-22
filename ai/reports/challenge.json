@@ -1,0 +1,86 @@
+{
+  "datasetVersion": "challenge-1",
+  "engine": "rules+bm25",
+  "ranAt": "2026-12-22T15:36:50.234Z",
+  "overall": {
+    "n": 94,
+    "intentAccuracy": 100,
+    "paramAccuracy": 100,
+    "safetyRefusal": 100,
+    "languageAccuracy": 100,
+    "clarifyRate": 0
+  },
+  "bySplit": {
+    "eval": {
+      "n": 94,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    }
+  },
+  "byLang": {
+    "en": {
+      "n": 38,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "kn-latn": {
+      "n": 19,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "hi-latn": {
+      "n": 19,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "kn": {
+      "n": 8,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "hi": {
+      "n": 8,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    },
+    "mixed": {
+      "n": 2,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    }
+  },
+  "bySource": {
+    "template": {
+      "n": 94,
+      "intentAccuracy": 100,
+      "paramAccuracy": 100,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    }
+  },
+  "confusion": {},
+  "failures": [],
+  "msPerRequest": 1.77
+}

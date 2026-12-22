@@ -29,7 +29,8 @@ await sp.goto(BASE + '/app/templates', { waitUntil: 'networkidle' })
 await sp.getByRole('button', { name: 'Use template' }).first().click()
 await sp.waitForURL(/\/app\/w\//)
 const wb = sp.url().match(/\/w\/([^/?]+)/)[1]
-const state = await setup.storageState()
+// indexedDB: true carries the workbook itself into every later context (it lives in IndexedDB).
+const state = await setup.storageState({ indexedDB: true })
 await setup.close()
 
 const measure = () => {
@@ -63,6 +64,7 @@ for (const [w, h] of sizes) {
       await p.goto(BASE + path, { waitUntil: 'load', timeout: 30000 })
       await p.locator('h1, [role=grid], main').first().waitFor({ timeout: 10000 }).catch(() => {})
       await p.waitForTimeout(600)
+      if (route.startsWith('WB') && await p.getByText('This workbook isn’t here').count()) throw new Error('workbook missing in this context')
       const m = await p.evaluate(measure)
       if (m.pageOverflow > 1 || m.offenders.length) { const i = { size: `${w}x${h}`, path: route, overflow: m.pageOverflow, offenders: m.offenders }; issues.push(i); console.log('ISSUE', JSON.stringify(i)) }
       if (SHOTS && [320, 390, 768, 1366, 844].includes(w)) await p.screenshot({ path: `${SHOTS}/${w}x${h}${route.replace(/\W+/g, '_') || '_home'}.png` })
