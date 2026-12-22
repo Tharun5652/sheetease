@@ -2,7 +2,7 @@ import { HardDriveDownload, HardDriveUpload, Lock, ShieldCheck } from 'lucide-re
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { Switch } from '@/components/shared/Controls'
 import { backupNow } from '@/services/workflows'
 import { readBackup, restoreBackup } from '@/engines/backup'
 import { pickFiles } from '@/services/files'

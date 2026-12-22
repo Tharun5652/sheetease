@@ -31,7 +31,7 @@ await setup.close()
 
 const ROUTES = ['/app', '/app/files', `/app/w/${wb}`, `/app/w/${wb}/form`, '/app/forms', '/app/templates', '/app/inbox', '/app/assistant', '/app/capture', '/app/automations', '/app/doctor', '/app/analytics', '/app/devices', '/app/history', '/app/backups', '/app/settings', '/app/help', '/app/account', '/app/community', '/app/feedback', '/app/beta', '/app/guardian', '/app/more', '/app/translator', '/app/trash']
 const ADMIN_TABS = ['Overview', 'Users', 'Features', 'News', 'Bugs & feedback', 'Beta notes', 'Templates', 'Ideas', 'Audit log', 'Resources', 'Platform health']
-const AI_TABS = ['AI overview', 'Playground', 'Knowledge', 'Dataset', 'Evaluation', 'Releases']
+const AI_TABS = ['Overview', 'Playground', 'Knowledge', 'Datasets', 'Training', 'Evaluation', 'Import', 'Versions', 'Safety']
 
 const measure = () => {
   const vw = document.documentElement.clientWidth
