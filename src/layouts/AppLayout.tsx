@@ -190,7 +190,7 @@ function MobileNav({ onCreate }: { onCreate: () => void }) {
     { key: 'more', to: '/app/more', icon: <MenuIcon />, match: (p: string) => !['/app', '/app/files', '/app/assistant'].includes(p) && !p.startsWith('/app/w/') && !p.startsWith('/app/files') },
   ]
   return (
-    <nav aria-label="Main" className="no-print fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(12px+var(--safe-bottom))] wide:hidden">
+    <nav aria-label="Main" className={cn('no-print fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(12px+var(--safe-bottom))] wide:hidden', loc.pathname.startsWith('/app/w/') && 'short:hidden')}>
       <GlassButtonGroup aria-label="Main navigation" size="lg" className="bg-[#FFFAF3]/80 text-[#28090C] shadow-lift dark:bg-[#2f070b]/80 dark:text-[#FFF0DC]">
         {items.map((it) => {
           const active = it.match(loc.pathname)
