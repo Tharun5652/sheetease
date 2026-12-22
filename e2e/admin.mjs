@@ -31,8 +31,8 @@ async function page(viewport) {
   p.on('pageerror', (e) => problems.push(e.message))
   return p
 }
-async function signUp(p, who) {
-  const email = `${who}${stamp}@test.local`
+async function signUp(p, who, fixedEmail) {
+  const email = fixedEmail ?? `${who}${stamp}@test.local`
   emails.push(email)
   const r = await p.request.post(BASE + '/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: 'a-long-test-passphrase', name: who } })
   if (r.status() !== 200) throw new Error('sign-up ' + r.status())
@@ -83,9 +83,23 @@ try {
     if (f.status() !== 403) throw new Error('flag change → ' + f.status())
   })
 
-  if (setupOpen) {
+  await step('an account that is not the configured owner cannot get a set-up code', async () => {
+    const r = await user.request.post(BASE + '/api/admin-setup/code', { headers: { origin: BASE } })
+    if (r.status() !== 403) throw new Error('code for a non-owner → ' + r.status())
+    await user.reload()
+    await gate(user).getByText('This account isn’t a Super Admin').waitFor()
+    if (await user.getByText('Owner set-up').count()) throw new Error('owner set-up offered to a non-owner')
+  })
+
+  // The claim itself is only exercised locally, with the local owner address from server/.dev.vars:
+  // on the live site the owner address belongs to the real owner.
+  const OWNER_EMAIL = process.env.OWNER_EMAIL ?? 'owner@example.com'
+  if (setupOpen && !REMOTE) {
+    sql(`delete from session where user_id in (select id from user where email = '${OWNER_EMAIL}')`)
+    sql(`delete from account where user_id in (select id from user where email = '${OWNER_EMAIL}')`)
+    sql(`delete from user where email = '${OWNER_EMAIL}'`)
     const owner = await page(VIEWPORTS.desktop)
-    await signUp(owner, 'owner')
+    await signUp(owner, 'owner', OWNER_EMAIL)
     let code = ''
     await step('desktop: signed-in owner gets a one-time set-up code', async () => {
       await owner.goto(BASE + '/app/admin')
@@ -127,11 +141,11 @@ try {
       await m.goto(BASE + '/app/admin')
       try { await m.getByText('SheetEase control room').waitFor() } finally { if (process.env.SHOTS) await m.screenshot({ path: process.env.SHOTS + '/admin-mobile.png' }) }
       await m.getByRole('radio', { name: /Users/ }).click()
-      await m.getByText(`owner${stamp}@test.local`).first().waitFor()
+      await m.getByText(OWNER_EMAIL).first().waitFor()
       const overflow = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       if (overflow > 2) throw new Error(`page scrolls sideways by ${overflow}px`)
     })
-  } else console.log('SKIP owner set-up steps: a Super Admin already exists')
+  } else console.log(REMOTE ? 'SKIP owner claim steps on the live site (the owner account is real)' : 'SKIP owner set-up steps: a Super Admin already exists')
 
   await step('no uncaught page errors', async () => { if (problems.length) throw new Error(problems.slice(0, 3).join(' | ')) })
 } finally {

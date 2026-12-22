@@ -59,11 +59,19 @@ async function adminExists(env: AppEnv['Bindings']) {
   const r = await env.DB.prepare("select 1 as x from user where role = 'admin' limit 1").first<{ x: number }>()
   return !!r
 }
-publicRoutes.get('/admin-setup', async (c) => c.json({ open: !(await adminExists(c.env)) }))
+const ownerEmails = (env: AppEnv['Bindings']) => (env.SUPER_ADMIN_EMAILS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
+publicRoutes.get('/admin-setup', async (c) => {
+  const u = c.get('user')
+  const owners = ownerEmails(c.env)
+  // `eligible` tells a signed-in person whether this account may ask for a code; the owner address itself is never sent.
+  return c.json({ open: !(await adminExists(c.env)), eligible: !!u && (owners.length === 0 || owners.includes(u.email.toLowerCase())) })
+})
 publicRoutes.post('/admin-setup/code', requireUser, async (c) => {
   const u = c.get('user')!
   if (u.role === 'admin') return c.json({ error: 'You are already a Super Admin.' }, 400)
   if (await adminExists(c.env)) return c.json({ error: 'A Super Admin already exists. Ask them to make you an admin from the admin panel.' }, 403)
+  const owners = ownerEmails(c.env)
+  if (owners.length && !owners.includes(u.email.toLowerCase())) return c.json({ error: 'Only the configured owner account can set up the Super Admin.' }, 403)
   const bytes = crypto.getRandomValues(new Uint8Array(10))
   const raw = Array.from(bytes, (b) => CLAIM_ALPHABET[b % CLAIM_ALPHABET.length]).join('')
   const code = `${raw.slice(0, 5)}-${raw.slice(5)}`

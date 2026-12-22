@@ -50,9 +50,10 @@ const when = (v: string | number | null | undefined) => (v ? timeAgo(typeof v ==
 function AdminGate({ signedIn }: { signedIn: boolean }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState<boolean | null>(null)
+  const [eligible, setEligible] = useState(false)
   const [claim, setClaim] = useState<{ code: string; expiresAt: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api<{ open: boolean }>('/admin-setup').then((r) => setOpen(r.open), () => setOpen(false)) }, [])
+  useEffect(() => { api<{ open: boolean; eligible: boolean }>('/admin-setup').then((r) => { setOpen(r.open); setEligible(r.eligible) }, () => setOpen(false)) }, [])
   const getCode = async () => {
     setBusy(true)
     try { setClaim(await apiSend<{ code: string; expiresAt: string }>('/admin-setup/code', 'POST')) } catch (e) { notify.error((e as Error).message) } finally { setBusy(false) }
@@ -69,7 +70,7 @@ function AdminGate({ signedIn }: { signedIn: boolean }) {
           You’re signed in, but this account doesn’t have admin access. If you need it, ask an existing Super Admin to make you an admin from the Users section.
         </Empty>
       )}
-      {signedIn && open && (
+      {signedIn && open && eligible && (
         <section className="panel space-y-3 p-5" aria-labelledby="owner-setup">
           <div className="flex items-center gap-2"><KeyRound className="size-5 text-primary" /><h2 id="owner-setup" className="font-display text-lg font-semibold">Owner set-up</h2><Pill tone="warn">No Super Admin yet</Pill></div>
           <p className="text-[14px] text-muted">If you own this SheetEase server, get a one-time set-up code and give it to the person who runs the server. Once they confirm it, this account becomes the Super Admin. The code does nothing by itself, it expires in 30 minutes, and this option closes for good once a Super Admin exists.</p>
