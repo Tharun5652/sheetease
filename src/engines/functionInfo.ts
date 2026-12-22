@@ -180,11 +180,11 @@ NETWORKDAYS.INTL|start, end|Working days between dates (weekend Saturday–Sunda
 WORKDAY|start, days, [holidays]|The date some working days later.
 YEARFRAC|start, end, [basis]|Fraction of a year between dates.`,
   Lookup: `
-VLOOKUP|value, table, column, [approximate]|Finds a value in the first column and returns another column. Use FALSE for an exact match.
-HLOOKUP|value, table, row|Finds a value in the first row and returns another row.
+VLOOKUP|value, table, column, [approximate]|Finds a value in the first column and returns another column. Use FALSE for an exact match; without it Excel (and SheetEase) assume the first column is sorted and find the closest smaller match.
+HLOOKUP|value, table, row, [approximate]|Finds a value in the first row and returns another row. Without FALSE it assumes the first row is sorted and finds the closest smaller match, as Excel does.
 XLOOKUP|value, lookup_range, return_range, [if_not_found]|Finds a value and returns the matching item.
 LOOKUP|value, lookup_range, [result_range]|Finds the last value not above the one you give, in a sorted list.
-MATCH|value, range, [type]|Position of a value in a list.
+MATCH|value, range, [type]|Position of a value in a list. Type 0 is an exact match (wildcards allowed); the default 1 assumes an ascending list and finds the closest smaller value; -1 assumes a descending list.
 XMATCH|value, range|Position of a value in a list.
 INDEX|range, row, [column]|The value at a row and column of a range.
 ROWS|range|Number of rows.

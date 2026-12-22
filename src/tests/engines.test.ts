@@ -164,6 +164,32 @@ describe('lookup and date functions', () => {
     expect(run('=MATCH("Book",B2:B4,0)', table)).toBe(2)
     expect(run('=INDEX(A2:C4,3,2)', table)).toBe('Bag')
   })
+  it('lookups follow Excel defaults: approximate unless FALSE/0, wildcards on exact matches', () => {
+    const bands = [['Min', 'Grade'], [0, 'F'], [40, 'C'], [60, 'B'], [80, 'A']]
+    // VLOOKUP without the 4th argument is a sorted (approximate) lookup in Excel.
+    expect(run('=VLOOKUP(72,A2:B5,2)', bands)).toBe('B')
+    expect(run('=VLOOKUP(80,A2:B5,2)', bands)).toBe('A')
+    expect(run('=VLOOKUP(72,A2:B5,2,TRUE)', bands)).toBe('B')
+    expect(run('=VLOOKUP(72,A2:B5,2,FALSE)', bands)).toBe('#N/A')
+    expect(run('=VLOOKUP(-5,A2:B5,2)', bands)).toBe('#N/A')
+    expect(run('=VLOOKUP(72,A2:B5,3)', bands)).toBe('#REF!')
+    // Text approximate match on a sorted list, and wildcard exact matches.
+    expect(run('=VLOOKUP("Bz",B2:C4,2)', [['Code', 'Name', 'Price'], ['', 'Bag', 300], ['', 'Book', 45], ['', 'Pen', 10]])).toBe(45)
+    expect(run('=VLOOKUP("Bo*",B2:C4,2,FALSE)', table)).toBe(45)
+    expect(run('=VLOOKUP("P?n",B2:C4,2,FALSE)', table)).toBe(10)
+    expect(run('=VLOOKUP("B~*",B2:C4,2,FALSE)', table)).toBe('#N/A')
+    // MATCH: default 1 (ascending), 0 exact, -1 descending.
+    expect(run('=MATCH(72,A2:A5)', bands)).toBe(3)
+    expect(run('=MATCH(40,A2:A5,0)', bands)).toBe(2)
+    expect(run('=MATCH(65,A2:A5,-1)', [['x'], [100], [80], [60], [40]])).toBe(2)
+    expect(run('=MATCH("b*",B2:B4,0)', table)).toBe(2)
+    // HLOOKUP: same defaults, row checks.
+    const row = [[0, 40, 60, 80], ['F', 'C', 'B', 'A']]
+    expect(run('=HLOOKUP(65,A1:D2,2)', row)).toBe('B')
+    expect(run('=HLOOKUP(60,A1:D2,2,FALSE)', row)).toBe('B')
+    expect(run('=HLOOKUP(65,A1:D2,3)', row)).toBe('#REF!')
+    expect(run('=HLOOKUP(65,A1:D2,0)', row)).toBe('#VALUE!')
+  })
   it('SUMIFS, COUNTIFS and date parts', () => {
     expect(run('=SUMIFS(C2:C4,C2:C4,">20")', table)).toBe(345)
     expect(run('=COUNTIFS(C2:C4,">5",B2:B4,"B*")', table)).toBe(2)

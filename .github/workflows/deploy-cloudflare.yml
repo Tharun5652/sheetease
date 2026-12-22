@@ -1,6 +1,8 @@
 # Deploys the app and API together to Cloudflare Workers (free plan) when main changes.
 # Needs two repository secrets: CLOUDFLARE_API_TOKEN (Workers Scripts:Edit + D1:Edit) and
-# CLOUDFLARE_ACCOUNT_ID. Without them the deploy job is skipped and nothing changes.
+# CLOUDFLARE_ACCOUNT_ID. Without them this workflow FAILS on purpose (nothing is deployed), so a
+# missing deployment never shows up as a green tick. Set DEPLOY_VIA=cloudflare-builds as a
+# repository variable if Cloudflare Workers Builds deploys instead; then this workflow only reports that.
 name: Deploy to Cloudflare
 on:
   push:
@@ -19,9 +21,15 @@ jobs:
         env:
           T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VIA: ${{ vars.DEPLOY_VIA }}
         run: |
-          if [ -n "$T" ] && [ -n "$A" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
-          else echo "::notice::Deploy skipped: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets to deploy."; echo "ready=false" >> "$GITHUB_OUTPUT"; fi
+          if [ "$VIA" = "cloudflare-builds" ]; then
+            echo "::notice::Deploys run in Cloudflare Workers Builds for this repository; check the Cloudflare dashboard for the build."; echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$T" ] && [ -n "$A" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::NOT DEPLOYED: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets (see docs/DEPLOYMENT.md)."
+            exit 1
+          fi
   deploy:
     needs: check
     if: needs.check.outputs.ready == 'true'

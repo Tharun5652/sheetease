@@ -253,6 +253,39 @@ const all = (args: Node[], ev: (n: Node) => FValue) => args.map(ev)
 /** Columns in a range argument, so lookups can walk a flat range as a table. */
 const widthOf = (n: Node): number => (n.k === 'range' || n.k === 'colrange' ? n.c2 - n.c1 + 1 : n.k === 'xref' ? widthOf(n.node) : 1)
 const same = (a: FValue, b: FValue) => (typeof a === 'number' || typeof b === 'number' ? Number(a) === Number(b) && a !== null && a !== '' : toStr(a).trim().toLowerCase() === toStr(b).trim().toLowerCase())
+// ---- Excel lookup semantics (VLOOKUP, HLOOKUP, MATCH) ----
+// Exact matches ignore case and accept wildcards (* any text, ? one character, ~ escapes).
+function wildcardRe(pattern: string) {
+  let re = ''
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]
+    if (ch === '~' && i + 1 < pattern.length) { re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); continue }
+    re += ch === '*' ? '.*' : ch === '?' ? '.' : ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  }
+  return new RegExp('^' + re + '$', 'is')
+}
+function exactIndex(list: FValue[], key: FValue) {
+  if (typeof key === 'string' && /[*?~]/.test(key)) { const re = wildcardRe(key.trim()); return list.findIndex((x) => typeof x === 'string' && re.test(x.trim())) }
+  return list.findIndex((x) => same(x, key))
+}
+/** Excel orders numbers before text before logicals; text compares without case. Different kinds never match approximately. */
+function lookupCmp(a: FValue, b: FValue): number | null {
+  if (typeof a === 'number' && typeof b === 'number') return a - b
+  if (typeof a === 'string' && typeof b === 'string') return a.trim().toLowerCase().localeCompare(b.trim().toLowerCase())
+  if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b)
+  return null
+}
+/** Sorted lookup. ascending: the last value not greater than key; descending: the last value not less than key. */
+function approxIndex(list: FValue[], key: FValue, descending = false) {
+  let best = -1
+  for (let i = 0; i < list.length; i++) {
+    const c = lookupCmp(list[i], key)
+    if (c === null) continue
+    if (descending ? c >= 0 : c <= 0) best = i
+    else break
+  }
+  return best
+}
 function toDate(v: FValue): Date {
   if (typeof v === 'number') return new Date(Date.UTC(1899, 11, 30) + v * 86400000) // Excel serial
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(toStr(v))
@@ -321,7 +354,13 @@ export const FUNCTIONS: Record<string, Fn> = {
   DAYS: (a, ev) => Math.round((toDate(ev(a[0])).getTime() - toDate(ev(a[1])).getTime()) / 86400000),
   SUMIFS: (a, ev) => { const s = flat(ev(a[0])); const ok = ifsPairs(a, ev, 1); return s.reduce<Decimal>((acc, v, i) => (ok(i) && typeof v === 'number' ? acc.plus(v) : acc), D(0)).toNumber() },
   COUNTIFS: (a, ev) => { const n = flat(ev(a[0])).length; const ok = ifsPairs(a, ev, 0); let c = 0; for (let i = 0; i < n; i++) if (ok(i)) c++; return c },
-  MATCH: (a, ev) => { const v = ev(a[0]); const i = flat(ev(a[1])).findIndex((x) => same(x, v)); if (i < 0) throw new Error(ERR.na); return i + 1 },
+  MATCH: (a, ev) => {
+    // match_type defaults to 1 (sorted ascending), as in Excel; 0 is exact, -1 sorted descending.
+    const v = ev(a[0]); const list = flat(ev(a[1])); const type = a[2] ? Math.sign(toNumber(ev(a[2]))) : 1
+    const i = type === 0 ? exactIndex(list, v) : approxIndex(list, v, type < 0)
+    if (i < 0) throw new Error(ERR.na)
+    return i + 1
+  },
   INDEX: (a, ev) => {
     const m = toMatrix(a[0], ev)
     let r = toNumber(ev(a[1])); let c = a[2] ? toNumber(ev(a[2])) : 1
@@ -334,16 +373,12 @@ export const FUNCTIONS: Record<string, Fn> = {
   VLOOKUP: (a, ev) => {
     const key = ev(a[0]); const m = toMatrix(a[1], ev); const col = toNumber(ev(a[2]))
     if (col < 1 || col > (m[0]?.length ?? 0)) throw new Error(ERR.ref)
-    const approx = a[3] ? truthy(ev(a[3])) : false
-    if (approx && typeof key === 'number') {
-      // Sorted lookup: the last row whose first value is not greater than the key.
-      let best = -1
-      for (let r = 0; r < m.length; r++) { const k = m[r][0]; if (typeof k === 'number' && k <= key) best = r; else if (typeof k === 'number' && k > key) break }
-      if (best < 0) throw new Error(ERR.na)
-      return m[best][col - 1] ?? null
-    }
-    for (const row of m) if (same(row[0], key)) return row[col - 1] ?? null
-    throw new Error(ERR.na)
+    // range_lookup defaults to TRUE (sorted, approximate match), exactly as in Excel. Use FALSE for an exact match.
+    const approx = a[3] ? truthy(ev(a[3])) : true
+    const first = m.map((row) => row[0])
+    const r = approx ? approxIndex(first, key) : exactIndex(first, key)
+    if (r < 0) throw new Error(ERR.na)
+    return m[r][col - 1] ?? null
   },
   XLOOKUP: (a, ev) => {
     const key = ev(a[0]); const look = flat(ev(a[1])); const ret = flat(ev(a[2]))
@@ -436,11 +471,13 @@ Object.assign(FUNCTIONS, {
   FLOOR: (a, ev) => { const n = toNumber(ev(a[0])), m = a[1] ? toNumber(ev(a[1])) : 1; if (!m) throw new Error(ERR.div0); return D(n).div(m).floor().mul(m).toNumber() },
   HLOOKUP: (a, ev) => {
     const key = ev(a[0]); const m = toMatrix(a[1], ev); const row = toNumber(ev(a[2]))
-    const c = (m[0] ?? []).findIndex((x) => same(x, key))
+    if (row < 1) throw new Error(ERR.value)
+    if (row > m.length) throw new Error(ERR.ref)
+    // range_lookup defaults to TRUE (sorted, approximate match), as in Excel.
+    const approx = a[3] ? truthy(ev(a[3])) : true
+    const c = approx ? approxIndex(m[0] ?? [], key) : exactIndex(m[0] ?? [], key)
     if (c < 0) throw new Error(ERR.na)
-    const v = m[row - 1]?.[c]
-    if (v === undefined) throw new Error(ERR.ref)
-    return v
+    return m[row - 1][c] ?? null
   },
 } satisfies Record<string, Fn>)
 
