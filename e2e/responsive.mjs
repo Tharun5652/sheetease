@@ -40,6 +40,8 @@ const measure = () => {
   for (const el of document.querySelectorAll('body *')) {
     const r = el.getBoundingClientRect()
     if (!r.width || !r.height) continue
+    // Liquid Glass refraction canvases are drawn slightly larger than their control on purpose and never take clicks; real overflow still shows up as pageOverflow.
+    if (el.tagName === 'CANVAS' && getComputedStyle(el).pointerEvents === 'none') continue
     const cs = getComputedStyle(el)
     if (cs.visibility === 'hidden' || cs.display === 'none' || cs.position === 'fixed' && r.right <= vw + 1) continue
     if ((r.right > vw + 1 || r.left < -1) && !scrollsX(el)) {
@@ -58,18 +60,18 @@ for (const [w, h] of sizes) {
   for (const route of ROUTES) {
     const path = route.startsWith('WB') ? `/app/w/${wb}${route.slice(2)}` : route
     try {
-      await p.goto(BASE + path, { waitUntil: 'networkidle', timeout: 30000 })
-      await p.waitForTimeout(400)
+      await p.goto(BASE + path, { waitUntil: 'load', timeout: 30000 })
+      await p.locator('h1, [role=grid], main').first().waitFor({ timeout: 10000 }).catch(() => {})
+      await p.waitForTimeout(600)
       const m = await p.evaluate(measure)
-      if (m.pageOverflow > 1 || m.offenders.length) issues.push({ size: `${w}x${h}`, path: route, overflow: m.pageOverflow, offenders: m.offenders })
+      if (m.pageOverflow > 1 || m.offenders.length) { const i = { size: `${w}x${h}`, path: route, overflow: m.pageOverflow, offenders: m.offenders }; issues.push(i); console.log('ISSUE', JSON.stringify(i)) }
       if (SHOTS && [320, 390, 768, 1366, 844].includes(w)) await p.screenshot({ path: `${SHOTS}/${w}x${h}${route.replace(/\W+/g, '_') || '_home'}.png` })
-    } catch (e) { issues.push({ size: `${w}x${h}`, path: route, error: String(e.message).split('\n')[0] }) }
+    } catch (e) { const i = { size: `${w}x${h}`, path: route, error: String(e.message).split('\n')[0] }; issues.push(i); console.log('ISSUE', JSON.stringify(i)) }
   }
   await ctx.close()
 }
 await browser.close()
 
-for (const i of issues) console.log('ISSUE', JSON.stringify(i))
 for (const e of [...new Set(errors)].slice(0, 10)) console.log('PAGE ERROR', e)
 console.log(`${sizes.length} sizes × ${ROUTES.length} screens: ${issues.length} issues, ${errors.length} page errors`)
 process.exit(issues.length || errors.length ? 1 : 0)

@@ -22,9 +22,9 @@ const WAVE = ['#230407', '#790B13', '#A83B43', '#D4B58C']
 
 function Nav() {
   return (
-    <header className="fixed inset-x-0 top-0 z-50 px-4 pt-[calc(12px+var(--safe-top))]">
-      <div className="mx-auto flex max-w-6xl items-center justify-between rounded-full border border-[#FFF0DC]/12 bg-[#230407]/55 py-2 pr-2 pl-5 text-[#FFF0DC] backdrop-blur-xl">
-        <Link to="/" aria-label="SheetEase"><Wordmark className="[&_span_span]:text-[#E08A8F]" /></Link>
+    <header className="fixed inset-x-0 top-0 z-50 px-3 pt-[calc(12px+var(--safe-top))] sm:px-4">
+      <div className="mx-auto flex max-w-6xl items-center justify-between rounded-full border border-[#FFF0DC]/12 bg-[#230407]/55 py-2 pr-2 pl-4 text-[#FFF0DC] backdrop-blur-xl sm:pl-5">
+        <Link to="/" aria-label="SheetEase" className="min-w-0 shrink"><Wordmark className="[&_span_span]:text-[#E08A8F]" /></Link>
         <nav className="hidden items-center gap-7 text-[14px] text-[#FFF0DC]/75 md:flex">
           <a href="#demo" className="hover:text-[#FFF0DC]">Demo</a>
           <a href="#features" className="hover:text-[#FFF0DC]">Features</a>
@@ -32,8 +32,9 @@ function Nav() {
           <a href="#faq" className="hover:text-[#FFF0DC]">FAQ</a>
           <Link to="/docs" className="hover:text-[#FFF0DC]">Docs</Link>
         </nav>
-        <div className="flex items-center gap-2">
-          <ThemeToggle size="md" />
+        <div className="flex shrink-0 items-center gap-2">
+          {/* On the narrowest phones the theme switch lives in the app; the header keeps "Open app" fully visible. */}
+          <span className="max-[359px]:hidden"><ThemeToggle size="md" /></span>
           <GlassButton size="md" material="tinted" className="bg-[#FFF0DC] text-[#790B13]" asChild><Link to="/app">Open app</Link></GlassButton>
         </div>
       </div>

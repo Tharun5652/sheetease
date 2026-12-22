@@ -1,4 +1,4 @@
-import { Bot, Check, FilePlus2, MessageSquareText, Mic, Send, Sigma, Sparkles, Table2, X } from 'lucide-react'
+import { Bot, Brain, Check, FilePlus2, MessageSquareText, Mic, Send, Sigma, Sparkles, Table2, X } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -19,11 +19,12 @@ import { notify, errorMessage } from '@/components/shared/notify'
 import type { CellValue, Column, Row } from '@/types'
 import { cn } from '@/utils/id'
 import { useUI } from '@/store/ui'
+import { Command } from './Command'
 
-type Tab = 'enter' | 'ask' | 'create' | 'formula'
+type Tab = 'do' | 'enter' | 'ask' | 'create' | 'formula'
 
 export default function Assistant() {
-  const [tab, setTab] = useState<Tab>('enter')
+  const [tab, setTab] = useState<Tab>('do')
   const workbooks = useLiveQuery(() => db.workbooks.filter((w) => !w.deletedAt).reverse().sortBy('updatedAt'), [], [])
   const lastId = useUI((s) => s.lastWorkbookId)
   const [target, setTarget] = useState<string | null>(null)
@@ -43,11 +44,12 @@ export default function Assistant() {
       <PageHeader
         eyebrow="AI Assistant · on this device"
         title="Zero Excel Mode"
-        subtitle="Say what happened in your own words. SheetEase fills the right columns, shows you exactly what it understood, and adds nothing until you confirm. It runs locally with rules, so it works offline and needs no paid AI service."
+        subtitle="Say what you want in English, Kannada, Hindi or a mix. SheetEase shows what it understood and exactly what will change, and does nothing until you confirm. It runs on this device, works offline and needs no paid AI service."
       />
       <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
           <GlassTabs<Tab> aria-label="Assistant" size="lg" value={tab} onValueChange={setTab} options={[
+            { value: 'do', label: 'Ask SheetEase', icon: <Brain /> },
             { value: 'enter', label: 'Add records', icon: <MessageSquareText /> },
             { value: 'ask', label: 'Ask', icon: <Bot /> },
             { value: 'create', label: 'Create sheet', icon: <FilePlus2 /> },
@@ -56,7 +58,7 @@ export default function Assistant() {
         </div>
         {tab !== 'create' && sheetOptions.length > 0 && <GlassSelect label="Workbook" className="w-full lg:w-80" value={target} onValueChange={setTarget} options={sheetOptions} />}
       </div>
-      {tab === 'create' ? <CreateSheet /> : !sheet || !wb ? (
+      {tab === 'do' ? <Command wb={wb} sheetId={sheet?.id} workbooks={workbooks} /> : tab === 'create' ? <CreateSheet /> : !sheet || !wb ? (
         <div className="panel p-6 text-muted">Create or import a workbook first. Then the assistant can add to it and answer questions about it.</div>
       ) : tab === 'enter' ? <EnterRecords key={sheet.id} wbId={wb.id} sheetId={sheet.id} sheetColumns={sheet.columns} sheetName={sheet.name} /> : tab === 'ask' ? <Ask key={sheet.id} sheet={sheet} /> : (
         <div className="panel max-w-xl p-5">

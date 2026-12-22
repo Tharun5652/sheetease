@@ -16,7 +16,9 @@
     "test:e2e:phase2": "node e2e/phase2.mjs",
     "test:e2e:ribbon": "node e2e/ribbon.mjs",
     "test:e2e:beta": "node e2e/beta.mjs",
-    "test:e2e:admin": "node e2e/admin.mjs"
+    "test:e2e:admin": "node e2e/admin.mjs",
+    "test:e2e:ai": "node e2e/ai.mjs",
+    "test:e2e:responsive": "node e2e/responsive.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
