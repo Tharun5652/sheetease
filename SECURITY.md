@@ -21,6 +21,17 @@ Use **Beta Programme → Report a bug** in the app and choose severity **Critica
 | Cost | Cost Shield pauses the app's own cloud writes at a daily cap well under the free plan; nothing upgrades or bills automatically | API test |
 | Privacy | Usage counts only with consent, fixed event list, deletable; no workbook content, file names, photos or typed text are ever sent for statistics | API test: unknown events refused |
 
+## Additions in 4.0 (22 December 2026)
+
+| Area | What is in place | How it was checked |
+|---|---|---|
+| Two-step sign-in | Optional authenticator-app codes (TOTP) for password accounts, with 8 one-time backup codes. Turned on and off with the password. | API tests: password alone no longer signs in, wrong code refused, right code signs in |
+| Fresh sign-in for sensitive admin actions | Role changes, suspensions, forced sign-outs, account deletion, feature switches, maintenance mode and AI knowledge releases need a sign-in from the last 30 minutes (`403 REAUTH` otherwise; the dashboard asks for the password and code again). Reading admin data does not. | API test with an aged session |
+| Super Admin set-up | Limited to an address listed in the `SUPER_ADMIN_EMAILS` Worker secret (never in the code). | API tests |
+| Ask SheetEase (AI) | The assistant can only pick from a fixed list of 31 actions with checked parameters. It never runs code, formulas from the request, SQL or shell, never reaches the server's admin routes, and cannot send anything out. Changes are previewed, applied only on Apply, saved as a restorable version first, and destructive ones need a second confirmation. Requests about passwords, other people's data, admin or system access are refused. | Unit tests, 4,260-example dataset including refusals, browser test `e2e/ai.mjs` |
+| AI training data | Examples added in the AI Control Centre are checked for personal data (emails, phone numbers, card and Aadhaar-like numbers) and unsafe content before they are stored. | API tests |
+| Secret scanning | gitleaks over every commit of every branch in CI (`.gitleaks.toml`; only the throwaway passwords of test accounts are allow-listed). | Run locally before each push: no leaks in 27 commits |
+
 ## Known gaps
 - Content Security Policy allows `'unsafe-inline'` styles (React style attributes and the Liquid Glass library need them).
 - Exported Excel sheet protection has no password; it prevents accidental edits only.

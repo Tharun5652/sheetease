@@ -1,4 +1,4 @@
-# Known limitations (SheetEase 3.0 public beta)
+# Known limitations (SheetEase 4.0 beta)
 
 SheetEase is honest about what it does not do yet. These are also listed in the in-app Help centre.
 
@@ -19,6 +19,13 @@ SheetEase is honest about what it does not do yet. These are also listed in the 
 - **OCR:** handwriting and low-light photos read poorly; low-confidence lines are flagged. Tables are detected from word positions and work best on printed lists with clear column gaps.
 - **Photo matching** without the AI model compares shape, layout and colour: it finds the same item or document photographed again, not “a similar-looking different product”.
 
+## Ask SheetEase (4.0)
+- It is a rules-and-search engine running on the device, not a large language model. It handles the 31 actions listed in `docs/AI.md` and answers help questions from a built-in knowledge base of 322 entries. Anything else gets a clarifying question or a polite refusal.
+- Honest accuracy on 41 unseen, hand-written requests (the frozen challenge set): 68% chose the right action, 67% also got the details right, 80% of the requests that should be refused were refused. Expect it to misunderstand roughly one request in three that is phrased unusually. Every change is previewed and can be cancelled or undone.
+- No model weights were trained. The optional on-device language models are not used by Ask SheetEase.
+- Kannada and Hindi in their own scripts work for common requests; rarer words fall back to a question.
+- Most screens outside navigation, home and Ask SheetEase are still English.
+
 ## Accounts, sync and the online service
 - Projects stay on each device. Sync is per workbook, opt-in, and does **not** upload photos or attachments; shared people see blanks where photos are.
 - Free sync limits: 900 KB per workbook (without photos), 30 workbooks and 15 MB per person, 10 people per shared workbook.
@@ -28,7 +35,7 @@ SheetEase is honest about what it does not do yet. These are also listed in the 
 - If the Cloudflare free daily limits are reached, accounts, sync and the remote stop until the next day; everything on the device keeps working.
 
 ## Excel compatibility
-- **202 formula functions** (Formulas → Insert function lists them all with syntax). VLOOKUP/HLOOKUP without the 4th argument are treated as exact match, unlike Excel's approximate default; pass TRUE for approximate. External workbook links, structured table references (`Table1[Col]`) and functions outside the list are imported as their last saved values, and the import notes say how many.
+- **202 formula functions** (Formulas → Insert function lists them all with syntax). Since 4.0, VLOOKUP/HLOOKUP default to Excel's sorted (approximate) match and MATCH to match type 1, as in Excel; pass FALSE or 0 for exact match. External workbook links, structured table references (`Table1[Col]`) and functions outside the list are imported as their last saved values, and the import notes say how many.
 - **Charts** are live in the app but reach Excel as pictures on a “Charts” sheet; they don't update in Excel. Native Excel charts are on the roadmap.
 - **Pivot tables** are snapshots on a new sheet; build again to refresh. Pivot tables in imported files are not brought in.
 - **Import keeps** cell formatting (fonts, colours, fills, borders, alignment, number formats), merges in the data area, column widths, row heights, hidden rows and columns, frozen panes, notes, https/mailto links, page setup, headers/footers, named ranges (single-area), other-sheet formulas, drop-down lists and embedded pictures. **Import does not keep** macros, slicers, native charts, conditional formatting rules from other programs, multi-area names, or merges in title rows above the column names. The original file is kept unchanged.
