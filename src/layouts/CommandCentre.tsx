@@ -3,12 +3,17 @@ import Fuse from 'fuse.js'
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { GlassSearch, type GlassSearchItem, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
+import { GlassSearch, SEARCH, type GlassSearchItem, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { db } from '@/database/db'
 import { computeSheet, formatValue } from '@/engines/formula'
 import { ALL_NAV } from './nav'
 import { useUI } from '@/store/ui'
 import { quickCreate } from './quickCreate'
+
+// The kit can bud its layers off the field's end as bare icon droplets. Here they read as three
+// unexplained buttons, so none ever fit; Actions, Files and Records show as labelled chips above
+// the results instead. (A setting of the kit; its files stay as they came.)
+SEARCH.bodyMin = Number.MAX_SAFE_INTEGER
 
 /** Smart Command Centre: one field that finds actions, files and individual records. */
 export function CommandCentre({ className = 'w-full', arrive = false, onDone }: { className?: string; arrive?: boolean; onDone?: () => void }) {
@@ -87,5 +92,5 @@ export function CommandCentre({ className = 'w-full', arrive = false, onDone }: 
       case 'shield': return ui.set({ privacyShield: !ui.privacyShield })
     }
   }
-  return <GlassSearch className={className} label="Search SheetEase" placeholder="Search files, records or actions  ⌘K" layers={layers} onAction={onAction} arrive={arrive} layersAfter={1200} empty="Nothing matches. Try a file name, a product or an action." />
+  return <GlassSearch className={className} label="Search SheetEase" placeholder="Search files, records or actions  ⌘K" layers={layers} onAction={onAction} arrive={arrive} empty="Nothing matches. Try a file name, a product or an action." />
 }

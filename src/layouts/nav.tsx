@@ -2,15 +2,16 @@ import { ShieldHalf, FlaskConical, Archive, BarChart3, CircleUserRound, MessageS
 import type { LucideIcon } from 'lucide-react'
 
 export interface NavItem { to: string; key: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean }
-export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
-  { label: 'Workspace', items: [
+/** `id` names the group in translations (navGroup.*) and in the saved open/closed state. */
+export const NAV_GROUPS: { id: string; items: NavItem[] }[] = [
+  { id: 'workspace', items: [
     { to: '/app', key: 'home', icon: Home, end: true },
     { to: '/app/workspace', key: 'workspace', icon: FolderKanban },
     { to: '/app/files', key: 'files', icon: FileSpreadsheet },
     { to: '/app/forms', key: 'forms', icon: FormInput },
     { to: '/app/templates', key: 'templates', icon: LayoutTemplate },
   ] },
-  { label: 'Capture & intelligence', items: [
+  { id: 'capture', items: [
     { to: '/app/inbox', key: 'inbox', icon: Inbox },
     { to: '/app/assistant', key: 'assistant', icon: Bot },
     { to: '/app/capture', key: 'capture', icon: Camera },
@@ -19,18 +20,18 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     { to: '/app/analytics', key: 'analytics', icon: BarChart3 },
     { to: '/app/translator', key: 'translator', icon: Languages },
   ] },
-  { label: 'Safety', items: [
+  { id: 'safety', items: [
     { to: '/app/guardian', key: 'guardian', icon: ShieldHalf },
     { to: '/app/devices', key: 'devices', icon: Smartphone },
     { to: '/app/history', key: 'history', icon: History },
     { to: '/app/backups', key: 'backups', icon: HardDriveDownload },
   ] },
-  { label: 'Community', items: [
+  { id: 'community', items: [
     { to: '/app/community', key: 'community', icon: Users },
     { to: '/app/beta', key: 'beta', icon: FlaskConical },
     { to: '/app/feedback', key: 'feedback', icon: MessageSquareHeart },
   ] },
-  { label: '', items: [
+  { id: 'account', items: [
     { to: '/app/account', key: 'account', icon: CircleUserRound },
     { to: '/app/admin', key: 'admin', icon: ShieldCheck, adminOnly: true },
     { to: '/app/settings', key: 'settings', icon: Settings },
