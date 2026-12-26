@@ -17,6 +17,8 @@ interface UIState {
   imageQuality: number // 40..100
   language: Lang
   sidebarCollapsed: boolean
+  /** Sidebar groups (NAV_GROUPS ids) the person has folded away. */
+  navClosed: string[]
   currency: string
   lastWorkbookId: string | null
   lastBackupAt: number | null
@@ -38,6 +40,7 @@ export const useUI = create<UIState>()(
       imageQuality: 75,
       language: 'en',
       sidebarCollapsed: false,
+      navClosed: ['safety', 'community', 'account'],
       currency: '₹',
       lastWorkbookId: null,
       lastBackupAt: null,

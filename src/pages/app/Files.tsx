@@ -17,7 +17,7 @@ import { prompt } from '@/components/shared/Prompt'
 import { notify, errorMessage } from '@/components/shared/notify'
 import { exportPdf, exportXlsx } from '@/services/workflows'
 import { quickCreate } from '@/layouts/quickCreate'
-import { cn, timeAgo } from '@/utils/id'
+import { timeAgo } from '@/utils/id'
 import { openPublishTemplate } from '@/features/community/PublishTemplate'
 import { openSyncDialog } from '@/features/sync/SyncDialog'
 import { SharedWithYou } from '@/features/sync/SharedWithYou'
@@ -34,7 +34,7 @@ export function WorkbookMenu({ wb }: { wb: Workbook }) {
   }
   return (
     <GlassDropdownMenu>
-      <GlassDropdownMenuTrigger aria-label={`Actions for ${wb.name}`} className="h-8 w-8 !px-0" onClick={(e) => e.stopPropagation()}>
+      <GlassDropdownMenuTrigger aria-label={`Actions for ${wb.name}`} className="w-10 !px-0" onClick={(e) => e.stopPropagation()}>
         <MoreHorizontal className="size-4" />
       </GlassDropdownMenuTrigger>
       <GlassDropdownMenuContent>
@@ -77,7 +77,7 @@ export function WorkbookCard({ wb }: { wb: Workbook }) {
         </div>
       </div>
       {/* A miniature of the first sheet: its real column names. */}
-      <div className="mt-4 overflow-hidden rounded-xl border border-line text-[11px]">
+      <div className="mt-4 overflow-hidden rounded-lg border border-line text-[12px]">
         <div className="flex bg-primary/8 font-semibold text-primary">
           {sheet?.columns.slice(0, 4).map((c) => <span key={c.id} className="flex-1 truncate border-r border-line px-2 py-1.5 last:border-0">{c.name}</span>)}
         </div>
@@ -134,18 +134,19 @@ export default function Files({ mode }: { mode: 'files' | 'workspace' }) {
         subtitle="Every workbook is stored on this device and exports as a real .xlsx file."
         actions={
           <>
-            <GlassButton size="lg" icon={<Upload />} iconPosition="start" onClick={() => quickCreate(nav, 'import')}>Import</GlassButton>
-            <GlassButton size="lg" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" icon={<FilePlus2 />} iconPosition="start" onClick={() => quickCreate(nav, 'blank')}>New workbook</GlassButton>
+            <GlassButton size="lg" className="!px-5" icon={<Upload />} iconPosition="start" onClick={() => quickCreate(nav, 'import')}>Import</GlassButton>
+            <GlassButton size="lg" material="tinted" className="bg-[#790B13] !px-5 text-[#FFF0DC]" icon={<FilePlus2 />} iconPosition="start" onClick={() => quickCreate(nav, 'blank')}>New workbook</GlassButton>
           </>
         }
       />
-      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="min-w-0">
+      <div className="mb-5 flex flex-col gap-3 xl:flex-row xl:items-center">
+        {/* The tabs size themselves to this box, so beside the filter it needs a width of its own. */}
+        <div className="min-w-0 xl:w-[430px] xl:shrink-0">
           <AdaptiveTabs<Tab> aria-label="Filter workbooks" size="lg" value={tab} onValueChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'favourites', label: 'Favourites' }, { value: 'pinned', label: 'Pinned' }, { value: 'trash', label: 'Recently deleted' }]} />
         </div>
-        <div className="flex flex-1 items-center gap-2 lg:justify-end">
-          <div className="min-w-0 flex-1 lg:max-w-xs"><GlassInput size="lg" placeholder="Filter by name or column" value={q} onValueChange={(v: string) => setQ(v)} aria-label="Filter workbooks" clearLabel="Clear filter" /></div>
-          <GlassSelect label="Sort" className="hidden w-48 sm:block" value={sort} onValueChange={(v) => setSort((v as Sort) ?? 'updated')} options={[{ value: 'updated', label: 'Last edited' }, { value: 'created', label: 'Date created' }, { value: 'name', label: 'Name' }, { value: 'records', label: 'Most records' }]} />
+        <div className="flex flex-1 items-center gap-2 xl:justify-end">
+          <div className="min-w-0 flex-1 xl:max-w-xs"><GlassInput size="lg" placeholder="Filter by name or column" value={q} onValueChange={(v: string) => setQ(v)} aria-label="Filter workbooks" clearLabel="Clear filter" /></div>
+          <GlassSelect label="Sort" className="!hidden !w-auto shrink-0 !flex-row items-center sm:!flex [&_[data-glass-host]]:w-44" value={sort} onValueChange={(v) => setSort((v as Sort) ?? 'updated')} options={[{ value: 'updated', label: 'Last edited' }, { value: 'created', label: 'Date created' }, { value: 'name', label: 'Name' }, { value: 'records', label: 'Most records' }]} />
           <GlassButton size="lg" className="w-12 shrink-0 !px-0" aria-label={view === 'grid' ? 'Show as list' : 'Show as grid'} icon={view === 'grid' ? <List /> : <LayoutGrid />} onClick={() => setView(view === 'grid' ? 'list' : 'grid')} />
         </div>
       </div>
@@ -176,17 +177,17 @@ export default function Files({ mode }: { mode: 'files' | 'workspace' }) {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map((w, i) => <div key={w.id} className="rise-in" style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}><WorkbookCard wb={w} /></div>)}</div>
       ) : (
         <div className="panel overflow-hidden">
-          <table className="w-full text-[14px]">
+          <table className="w-full table-fixed text-[14px]">
             <thead className="bg-fg/4 text-left text-[12px] text-muted">
-              <tr><th className="px-4 py-2.5 font-medium">Name</th><th className="hidden px-4 py-2.5 font-medium sm:table-cell">Records</th><th className="hidden px-4 py-2.5 font-medium md:table-cell">Edited</th><th className="w-12" /></tr>
+              <tr><th className="px-4 py-2.5 font-medium sm:w-1/2 lg:w-2/5">Name</th><th className="hidden px-4 py-2.5 font-medium sm:table-cell md:w-1/5">Records</th><th className="hidden px-4 py-2.5 font-medium md:table-cell">Edited</th><th className="w-14" /></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {list.map((w) => (
                 <tr key={w.id} className="cursor-pointer hover:bg-fg/3" onClick={() => nav(`/app/w/${w.id}`)}>
                   <td className="px-4 py-3"><span className="flex items-center gap-3"><span className="text-lg">{w.emoji ?? '📄'}</span><span className="min-w-0 truncate font-medium">{w.name}</span>{w.pinned && <Pill tone="brand">Pinned</Pill>}{w.favourite && <Star className="size-3.5 fill-[#D4B58C] text-[#D4B58C]" />}</span></td>
                   <td className="hidden px-4 py-3 text-muted tabular-nums sm:table-cell">{count(w).toLocaleString('en-IN')}</td>
-                  <td className="hidden px-4 py-3 text-muted md:table-cell">{timeAgo(w.updatedAt)}</td>
-                  <td className={cn('px-2 py-2')} onClick={(e) => e.stopPropagation()}><WorkbookMenu wb={w} /></td>
+                  <td className="hidden px-4 py-3 whitespace-nowrap text-muted md:table-cell">{timeAgo(w.updatedAt)}</td>
+                  <td className="px-2 py-2 text-base" onClick={(e) => e.stopPropagation()}><WorkbookMenu wb={w} /></td>
                 </tr>
               ))}
             </tbody>
