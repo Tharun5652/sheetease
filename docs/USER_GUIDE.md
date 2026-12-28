@@ -101,3 +101,10 @@ Select cells by dragging, Shift+click, clicking a row number or column letter, o
 ## 3.0: Guardian and the Beta Programme
 
 **Guardian** (Safety section) checks saving, formulas, duplicates, storage space, privacy, exports, backups, performance, the connection and the free-plan Cost Shield, and lets you pick Ultra, Balanced, Lite or Offline mode (Automatic picks for you). **Beta Programme** (Community section) is where you report bugs, rate the app and read the changelog, known issues and roadmap.
+
+## 5.0: running a small business
+- **Make a bill.** In Cards or Grid view, tick the records that belong on the bill (or open one record) and choose **Make a bill**. Fill in your business details once; they stay on this device. With a GSTIN the bill is a tax invoice with CGST and SGST, or IGST for another state. Without one it is a plain bill and no GST is added. Add your UPI ID to print a QR code for the amount due. **Download PDF**, or **Share** on a phone to send it with WhatsApp. SheetEase does not file GST returns or make e-invoices.
+- **Edit the grid on a phone.** Switch to Grid, tap a cell, and type in the bar above the sheet. The row of tools scrolls sideways. To choose several cells, tap the first, then **Select a range**, then the last. **All tools** opens the full ribbon.
+- **Add records from a file.** Editor menu (the arrow at the top) → **Add records from a file**. Check which column goes where, then add. Undo takes them out again.
+- **Alerts on Home.** Items at or under their reorder level, and dates such as *Due date*, *Deliver by*, *Follow-up on* and *Expiry*, appear under *Needs your attention*. Settled, paid or delivered records are left out.
+- **Analytics by period.** Choose a period, and group dates by day, week, month or year.

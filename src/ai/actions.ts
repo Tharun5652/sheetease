@@ -165,7 +165,7 @@ export const ACTIONS: ActionDef[] = [
   },
   {
     id: 'apply_gst', title: 'Add GST', category: 'formula', since: V,
-    description: 'Adds a GST column (rate × amount) and a total-with-GST column. The default rate is 18%; say another rate such as 5%, 12% or 28%.',
+    description: 'Adds a GST column (rate × amount) and a total-with-GST column. The default rate is 18%; say another rate such as 5% or 40%.',
     keywords: ['gst', 'tax', 'vat', 'cgst', 'sgst', 'igst'],
     examples: [{ text: 'Yella products ge GST haki', lang: 'kn-latn' }, { text: 'add 12% GST', lang: 'en' }, { text: 'sab par 18% gst lagao', lang: 'hi-latn' }],
     params: [P('rate', 'percent', false, 'GST rate in percent.', { default: 18 }), P('column', 'column', false, 'The amount to tax; the main amount column when not given.')],

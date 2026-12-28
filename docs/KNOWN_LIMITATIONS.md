@@ -13,6 +13,8 @@ SheetEase is honest about what it does not do yet. These are also listed in the 
 - A TURN relay for the phone remote (would cost money). Phone and computer on very strict networks (some corporate or mobile carriers) may not connect; same Wi-Fi almost always works.
 
 ## Partial
+- **Bills:** no e-invoice (IRN), e-way bill, cess, export invoice or reverse charge. Bill numbers count on this device only, so two devices can use the same number. In the PDF, scripts such as Hindi and Kannada are drawn as pictures. The UPI QR follows the published link format but no payment has been made with it.
+- **Due-date alerts** look at column names, so a date column with an unusual name is not watched. They show on Home, not as phone notifications.
 - **Languages:** Hindi and Kannada cover navigation, home, common buttons, the phone remote page, template headings and choices (through a built-in glossary of about 250 terms), the Excel Translator and OCR. Most other screens are still English.
 - **Excel Translator** without the AI model translates only words and short phrases in the glossary; other text is left unchanged and counted.
 - **Voice input:** the browser’s speech service (Chrome sends audio to Google; not in Firefox) or on-device Whisper (built, not verified).

@@ -7,7 +7,7 @@ const SHOTS = process.env.SHOTS
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
 let failed = 0
-for (const [device, viewport] of [['phone', { width: 390, height: 800 }], ['desktop', { width: 1366, height: 860 }]]) {
+for (const [device, viewport] of [['phone', { width: Number(process.env.PHONE_WIDTH ?? 390), height: 800 }], ['desktop', { width: 1366, height: 860 }]]) {
   if (process.env.DEVICE && process.env.DEVICE !== device) continue
   const phone = device === 'phone'
   const ctx = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone, deviceScaleFactor: SHOTS ? 2 : 1, acceptDownloads: true })
@@ -19,6 +19,7 @@ for (const [device, viewport] of [['phone', { width: 390, height: 800 }], ['desk
   const step = async (name, fn) => { try { await fn(); console.log('PASS', device, name) } catch (e) { failed++; console.log('FAIL', device, name, '-', String(e.message).split('\n').slice(0, 3).join(' ')); await p.screenshot({ path: `/tmp/business-${device}-${failed}.png` }).catch(() => {}) } }
   const shot = async (name) => { if (SHOTS) { await p.waitForTimeout(700); await p.screenshot({ path: `${SHOTS}/${device}-${name}.png` }) } }
   const must = (ok, msg) => { if (!ok) throw new Error(msg) }
+  const fits = async () => { const over = await p.evaluate(() => { const w = document.documentElement.clientWidth; return [...document.querySelectorAll('main button, main input, main select, main textarea')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > w + 1 && !e.closest('[role=grid], [data-hscroll]') }).map((e) => e.getAttribute('aria-label') || e.textContent || e.tagName) }); must(!over.length, 'past the screen edge: ' + over.join(', ')) }
   const add = async (text) => { await p.getByLabel('Add a record in plain words').fill(text); await p.getByLabel('Add a record in plain words').press('Enter') }
   const use = async (id) => { await p.goto(`${BASE}/app/templates?use=${id}`, { waitUntil: 'networkidle' }); await p.waitForURL(/\/app\/w\//); await p.goto(p.url().replace(/\/form.*$/, ''), { waitUntil: 'networkidle' }) }
 
@@ -46,6 +47,7 @@ for (const [device, viewport] of [['phone', { width: 390, height: 800 }], ['desk
     await total.getByText('₹2,660.40').waitFor()
     must(await total.getByText('CGST 2.5%').isVisible(), 'no CGST line')
     await p.getByAltText(/UPI QR code/).waitFor()
+    await fits()
     await shot('bill-top')
     const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download PDF' }).click()])
     const path = SHOTS ? `${SHOTS}/${device}-bill.pdf` : await dl.path()
@@ -94,6 +96,7 @@ for (const [device, viewport] of [['phone', { width: 390, height: 800 }], ['desk
     const bar = p.getByLabel('Cell value or formula')
     await bar.fill('Meena R'); await bar.press('Enter')
     await p.locator('[role=gridcell]').filter({ hasText: 'Meena R' }).waitFor()
+    await fits()
     await shot('grid')
     await p.getByRole('button', { name: 'All tools' }).tap()
     await p.getByTestId('ribbon').waitFor()
@@ -121,6 +124,7 @@ for (const [device, viewport] of [['phone', { width: 390, height: 800 }], ['desk
     await pick('Period', 'Last month')
     await p.getByText('No records in this period.').waitFor()
     await pick('Period', 'All time')
+    await fits()
     await shot('analytics')
   })
   await step('no page errors, nothing wider than the screen', async () => {

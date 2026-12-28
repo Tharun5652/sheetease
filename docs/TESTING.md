@@ -1,5 +1,17 @@
 # Testing results
 
+## 5.0, errors and small-business features (28 December 2026)
+
+| Check | Result |
+|---|---|
+| TypeScript, lint, production build | Pass (lint: style warnings only) |
+| Unit tests | 166 / 166, with `fixes.test.ts` (each error found) and `features.test.ts` (each new feature) |
+| API end to end | 125 / 125 |
+| Browser suites on the local stack | business (new; 320, 390 and 1366 px), smoke, ribbon, tabs, ai, ai-studio, beta, phase2, admin |
+| Mobile layout, every screen | 320, 360, 390 and 768 px |
+
+Run in Chromium only. Nothing here was tested on a real iPhone or in Safari, and no real UPI payment was made with the QR code.
+
 ## 5.0 run (22 December 2026)
 
 | Check | Command | Result |
