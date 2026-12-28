@@ -1,7 +1,7 @@
 import { Bell, ChevronDown, ChevronsLeft, ChevronsRight, Cloud, FilePlus2, Home, LayoutGrid, Menu as MenuIcon, Plus, Search, Shield, Sparkles, Upload, Camera, LayoutTemplate, MessageSquareText, X, ClipboardList, FileBarChart } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useOutlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { GlassButton } from '@/components/liquid-glass'
@@ -203,6 +203,8 @@ function MobileHeader({ onSearch, editor }: { onSearch: () => void; editor: bool
 function MobileNav({ onCreate, createOpen }: { onCreate: () => void; createOpen: boolean }) {
   const { t } = useTranslation()
   const loc = useLocation()
+  // "/app/" is Home too.
+  const path = loc.pathname.replace(/\/+$/, '')
   const nav = useNavigate()
   const items = [
     { key: 'home', to: '/app', icon: <Home />, match: (p: string) => p === '/app' },
@@ -211,7 +213,7 @@ function MobileNav({ onCreate, createOpen }: { onCreate: () => void; createOpen:
     { key: 'ai', to: '/app/assistant', icon: <Sparkles />, match: (p: string) => p.startsWith('/app/assistant') },
     { key: 'more', to: '/app/more', icon: <MenuIcon />, match: (p: string) => !['/app', '/app/files', '/app/assistant'].includes(p) && !p.startsWith('/app/w/') && !p.startsWith('/app/files') },
   ]
-  const activeIndex = items.findIndex((it) => it.match(loc.pathname))
+  const activeIndex = items.findIndex((it) => it.match(path))
   return (
     <nav aria-label="Main" className={cn('no-print fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(10px,var(--safe-bottom))] wide:hidden', loc.pathname.startsWith('/app/w/') && 'short:hidden')}>
       <div className="nav-glass relative grid w-full max-w-[440px] grid-cols-5 rounded-3xl p-1.5">
@@ -224,7 +226,7 @@ function MobileNav({ onCreate, createOpen }: { onCreate: () => void; createOpen:
           />
         )}
         {items.map((it) => {
-          const active = it.match(loc.pathname)
+          const active = it.match(path)
           const create = it.key === 'create'
           return (
             <button
@@ -346,6 +348,9 @@ export default function AppLayout() {
     return () => clearTimeout(t)
   }, [hasBackend, onboarded])
   const editor = loc.pathname.startsWith('/app/w/')
+  // The page itself, not <Outlet/>: while a page fades out, <Outlet/> already shows the next one, so
+  // every page was opened twice and a link to one record lost the record on the way.
+  const outlet = useOutlet()
   return (
     // overflow-x: clip only trims paint: each Liquid Glass control draws its refraction on a
     // canvas a little larger than itself, and near the screen edge that halo widened the page
@@ -365,7 +370,7 @@ export default function AppLayout() {
             className={cn('min-w-0 flex-1', editor ? '' : 'mx-auto w-full max-w-[1280px] px-4 pt-6 pb-[calc(108px+var(--safe-bottom))] wide:px-8 wide:pt-8 wide:pb-12')}
           >
             {!editor && <AnnouncementBar />}
-            <Outlet />
+            {outlet}
           </motion.main>
         </AnimatePresence>
       </div>
@@ -381,7 +386,7 @@ export default function AppLayout() {
 
 function ConsentCard({ onDone }: { onDone: (ok: boolean) => void }) {
   return (
-    <aside role="region" aria-label="Usage statistics" className="panel fixed right-4 bottom-24 z-40 max-w-sm p-4 shadow-lift wide:bottom-6">
+    <aside role="region" aria-label="Usage statistics" className="panel fixed right-4 bottom-24 z-40 max-w-sm p-4 max-sm:left-4 shadow-lift wide:bottom-6">
       <p className="text-[14px] font-semibold">Help make SheetEase better?</p>
       <p className="mt-1 text-[13px] text-muted">Share anonymous usage counts, like how many Excel files were exported today. Never file names, records, photos or anything you type. Change this any time in Account.</p>
       <div className="mt-3 flex gap-2">

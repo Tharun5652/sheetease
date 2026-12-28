@@ -59,6 +59,7 @@ const Beta = lazy(() => import('@/features/community/Beta'))
 const Guardian = lazy(() => import('@/pages/app/Guardian'))
 const Admin = lazy(() => import('@/features/admin/Admin'))
 const RemotePhone = lazy(() => import('@/features/remote/RemotePhone'))
+const BillMaker = lazy(() => import('@/features/bills/BillMaker'))
 const Translator = lazy(() => import('@/features/translator/Translator'))
 
 const Fallback = () => (
@@ -85,6 +86,7 @@ const router = (__ARTIFACT__ ? createMemoryRouter : createBrowserRouter)(
         { path: 'files', element: s(<Files mode="files" />) },
         { path: 'w/:id', element: s(<Editor />) },
         { path: 'w/:id/form', element: s(<FormEntry />) },
+        { path: 'w/:id/bill', element: s(<BillMaker />) },
         { path: 'forms', element: s(<Forms />) },
         { path: 'templates', element: s(<Templates />) },
         { path: 'inbox', element: s(<Inbox />) },

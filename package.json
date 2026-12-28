@@ -19,6 +19,7 @@
     "test:e2e:admin": "node e2e/admin.mjs",
     "test:e2e:ai": "node e2e/ai.mjs",
     "test:e2e:ai-studio": "node e2e/ai-studio.mjs",
+    "test:e2e:business": "node e2e/business.mjs",
     "test:e2e:tabs": "node e2e/tabs.mjs",
     "test:e2e:mobile": "node e2e/mobile-strict.mjs",
     "test:e2e:responsive": "node e2e/responsive.mjs",

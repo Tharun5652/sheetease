@@ -4,8 +4,9 @@
 // The local IndexedDB copy stays the source of truth on each device; sync merges changes both ways.
 import { create } from 'zustand'
 import { db, getSetting, setSetting } from '@/database/db'
-import { mergeWorkbookData, type SyncData } from '@/engines/merge'
+import { mergeOpenWorkbook, mergeWorkbookData, type SyncData } from '@/engines/merge'
 import type { Workbook } from '@/types'
+import { useEditor } from '@/store/editor'
 import { api, ApiError } from './api'
 import { featureState, useAccount } from './account'
 import { track } from './telemetry'
@@ -60,26 +61,37 @@ async function put(id: string, data: SyncData, baseVersion: number) {
   return api<{ ok: true; version: number }>(`/sync/${id}`, { method: 'PUT', json: { name: data.name, data, baseVersion } })
 }
 
-async function saveLocal(wb: Workbook, sync: Workbook['sync'], base: SyncData) {
-  // Keep updatedAt as it is so the next round does not think the merge was a new local edit.
-  await db.workbooks.put({ ...wb, sync })
+/**
+ * Store the result of a round. `from` is the local copy the round started with: anything saved on
+ * this device since then (while the network was busy) is merged in, not overwritten, and goes up next time.
+ */
+async function saveLocal(from: Workbook, wb: Workbook, sync: Workbook['sync'], base: SyncData) {
+  await db.transaction('rw', db.workbooks, async () => {
+    const cur = await db.workbooks.get(wb.id)
+    const next = cur && cur.updatedAt !== from.updatedAt ? mergeOpenWorkbook(from, cur, { ...wb, updatedAt: from.updatedAt + 1 }) : wb
+    const { pinned, favourite, deletedAt } = cur ?? wb
+    // A new updatedAt tells the open editor (and other tabs) that the contents changed.
+    const changed = !cur || json(toSyncData(cur)) !== json(toSyncData(next))
+    await db.workbooks.put({ ...next, pinned, favourite, deletedAt, sync, updatedAt: changed ? Math.max(Date.now(), (cur?.updatedAt ?? 0) + 1) : cur!.updatedAt })
+  })
   await setSetting(baseKey(wb.id), base)
 }
 
 export async function enableSync(wb: Workbook) {
   const a = syncAvailable()
   if (!a.ok) throw new Error(a.reason ?? 'Sync is not available.')
+  await useEditor.getState().flush()
+  wb = (await db.workbooks.get(wb.id)) ?? wb
   const data = toSyncData(wb)
   const r = await put(wb.id, data, 0)
-  await saveLocal(wb, { version: r.version, syncedAt: Date.now(), role: 'owner', lastError: null }, data)
+  await saveLocal(wb, wb, { version: r.version, syncedAt: Date.now(), role: 'owner', lastError: null }, data)
   track('sync')
 }
 
 /** Stop syncing on this device. The owner can also delete the cloud copy (shared people lose access). */
 export async function disableSync(wb: Workbook, deleteCloudCopy: boolean) {
   if (deleteCloudCopy) await api(`/sync/${wb.id}`, { method: 'DELETE' }).catch((e) => { if (!(e instanceof ApiError && e.status === 404)) throw e })
-  const { sync: _drop, ...rest } = wb
-  await db.workbooks.put(rest)
+  await db.workbooks.update(wb.id, { sync: undefined })
   await db.settings.delete(baseKey(wb.id))
 }
 
@@ -108,8 +120,7 @@ async function runRound(id: string): Promise<string> {
     const wb = await db.workbooks.get(id)
     if (e instanceof ApiError && e.status === 404 && wb?.sync) {
       // Removed in the cloud (owner turned sharing off): keep the local copy as a normal workbook.
-      const { sync: _drop, ...rest } = wb
-      await db.workbooks.put(rest)
+      await db.workbooks.update(id, { sync: undefined })
       await db.settings.delete(baseKey(id))
       msg = 'The shared copy was removed. Your copy stays on this device.'
     } else if (wb?.sync && e instanceof ApiError && e.status !== 0) {
@@ -123,6 +134,7 @@ async function runRound(id: string): Promise<string> {
 }
 
 async function round(id: string): Promise<string> {
+  await useEditor.getState().flush()
   const wb = await db.workbooks.get(id)
   if (!wb?.sync) return 'Sync is off for this workbook.'
   const base = await getSetting<SyncData | null>(baseKey(id), null)
@@ -139,7 +151,7 @@ async function round(id: string): Promise<string> {
     if (wb.sync.role === 'viewer') return 'View only: your changes are not shared.'
     try {
       const r = await put(id, local, wb.sync.version)
-      await saveLocal(wb, { ...wb.sync, version: r.version, syncedAt: Date.now(), lastError: null }, local)
+      await saveLocal(wb, wb, { ...wb.sync, version: r.version, syncedAt: Date.now(), lastError: null }, local)
       return 'Your changes were uploaded'
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 409)) throw e
@@ -151,7 +163,7 @@ async function round(id: string): Promise<string> {
   const freshLocal = toSyncData(fresh)
   if (remote.role === 'viewer') {
     const next = applyToLocal(fresh, remote.data)
-    await saveLocal(next, { ...fresh.sync!, version: remote.version, role: 'viewer', syncedAt: Date.now(), lastError: null }, remote.data)
+    await saveLocal(fresh, next, { ...fresh.sync!, version: remote.version, role: 'viewer', syncedAt: Date.now(), lastError: null }, remote.data)
     return `Updated from ${remote.updatedBy}`
   }
   const merged = mergeWorkbookData(base, freshLocal, remote.data)
@@ -161,7 +173,7 @@ async function round(id: string): Promise<string> {
     const r = await put(id, merged.data, remote.version)
     v = r.version
   }
-  await saveLocal(next, { ...fresh.sync!, version: v, role: remote.role, syncedAt: Date.now(), lastError: null }, merged.data)
+  await saveLocal(fresh, next, { ...fresh.sync!, version: v, role: remote.role, syncedAt: Date.now(), lastError: null }, merged.data)
   return merged.conflicts
     ? `Merged with ${remote.updatedBy}'s changes. ${merged.conflicts} cell${merged.conflicts > 1 ? 's were' : ' was'} changed on both sides; the newer edit was kept.`
     : `Merged with ${remote.updatedBy}'s changes`
@@ -180,7 +192,8 @@ export async function openShared(item: CloudItem): Promise<string> {
   const wb: Workbook = existing
     ? applyToLocal(existing, remote.data)
     : { id: item.id, name: remote.data.name, emoji: remote.data.emoji, description: remote.data.description, sheets: remote.data.sheets, createdAt: now, updatedAt: now }
-  await saveLocal({ ...wb, deletedAt: null }, { version: remote.version, syncedAt: now, role: remote.role, owner: item.owner, lastError: null }, remote.data)
+  if (existing?.deletedAt) await db.workbooks.update(item.id, { deletedAt: null })
+  await saveLocal(existing ?? wb, { ...wb, deletedAt: null }, { version: remote.version, syncedAt: now, role: remote.role, owner: item.owner, lastError: null }, remote.data)
   return item.id
 }
 

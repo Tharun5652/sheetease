@@ -4,6 +4,9 @@ import { uid } from '@/utils/id'
 import { ensureProjectSlot } from '@/services/account'
 import { track } from '@/services/telemetry'
 
+/** Today's date here (not in UTC), as 2026-12-28. */
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 export const newColumn = (name: string, type: Column['type'] = 'text', extra: Partial<Column> = {}): Column => ({ id: uid('c'), name, type, ...extra })
 export const newRow = (cells: Row['cells'] = {}, source: Row['source'] = 'manual'): Row => ({ id: uid('r'), cells, createdAt: Date.now(), updatedAt: Date.now(), source })
 export const newSheet = (name = 'Sheet 1', columns: Column[] = [], rows: Row[] = []): Sheet => ({ id: uid('s'), name, columns, rows, showTotals: true })
@@ -30,22 +33,27 @@ export async function saveWorkbook(wb: Workbook) {
 
 export async function duplicateWorkbook(wb: Workbook) {
   await ensureProjectSlot()
-  const copy: Workbook = structuredClone({ ...wb, id: uid('w'), name: `${wb.name} (copy)`, createdAt: Date.now(), updatedAt: Date.now(), pinned: false })
-  // Copy photos so the duplicate stays independent.
-  const photos = await db.attachments.where('workbookId').equals(wb.id).toArray()
+  // The copy is its own workbook: not pinned, and not joined to the original's cloud sync.
+  const { sync: _sync, ...rest } = wb
+  const copy: Workbook = structuredClone({ ...rest, id: uid('w'), name: `${wb.name} (copy)`, createdAt: Date.now(), updatedAt: Date.now(), pinned: false, deletedAt: null })
   await db.transaction('rw', db.workbooks, db.attachments, async () => {
+    // Copy photos so the duplicate stays independent, and point its cells at the new copies.
+    const map = new Map<string, string>()
+    for (const a of await db.attachments.where('workbookId').equals(wb.id).toArray()) {
+      const id = uid('a')
+      map.set(a.id, id)
+      await db.attachments.put({ ...a, id, workbookId: copy.id })
+    }
+    for (const s of copy.sheets) {
+      for (const r of s.rows) for (const [k, v] of Object.entries(r.cells)) {
+        const ids = attachmentIds(v)
+        if (ids.length) r.cells[k] = attachmentValue(ids.map((x) => map.get(x) ?? x))
+      }
+      if (s.page?.logoId) s.page.logoId = map.get(s.page.logoId) ?? s.page.logoId
+    }
+    if (copy.sourceFileId) copy.sourceFileId = map.get(copy.sourceFileId) ?? copy.sourceFileId
     await db.workbooks.put(copy)
-    for (const a of photos) await db.attachments.put({ ...a, id: uid('a'), workbookId: copy.id })
   })
-  // Remap attachment ids in cells.
-  const map = new Map<string, string>()
-  const fresh = await db.attachments.where('workbookId').equals(copy.id).toArray()
-  photos.forEach((p, i) => map.set(p.id, fresh[i]?.id ?? p.id))
-  for (const s of copy.sheets) for (const r of s.rows) for (const k of Object.keys(r.cells)) {
-    const v = r.cells[k]
-    if (typeof v === 'string' && v.startsWith('att:')) r.cells[k] = v.split('|').map((x) => 'att:' + (map.get(x.replace('att:', '')) ?? x.replace('att:', ''))).join('|')
-  }
-  await db.workbooks.put(copy)
   return copy
 }
 
@@ -66,6 +74,7 @@ export async function purgeWorkbook(id: string) {
     await db.workbooks.delete(id)
     await db.attachments.where('workbookId').equals(id).delete()
     await db.versions.where('workbookId').equals(id).delete()
+    await db.drafts.where('id').startsWith(`${id}:`).delete()
   })
 }
 
@@ -82,7 +91,9 @@ export async function restoreVersion(v: Version) {
   const current = await db.workbooks.get(v.workbookId)
   if (current) await snapshot(current, 'Before restoring an earlier version')
   const wb = JSON.parse(v.data) as Workbook
-  await db.workbooks.put({ ...wb, updatedAt: Date.now(), deletedAt: null })
+  // Contents go back in time; how the workbook is kept now (pin, favourite, sync) does not.
+  const { pinned, favourite, sync } = current ?? wb
+  await db.workbooks.put({ ...wb, pinned, favourite, sync, updatedAt: Date.now(), deletedAt: null })
   await logActivity('Restored version', `${wb.name} · ${new Date(v.createdAt).toLocaleString()}`, wb.id)
   return wb
 }

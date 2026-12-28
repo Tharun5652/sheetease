@@ -19,7 +19,7 @@ export function FormulaBar({ address, initial, disabled, placeholder, sheet, onG
   return (
     <div className="no-print flex items-center gap-2 border-b border-line px-4 py-1.5 text-[13px] md:px-5">
       <form onSubmit={(e) => { e.preventDefault(); onGo(box) }}>
-        <input aria-label="Name box: cell address or range name" value={box} onChange={(e) => setBox(e.target.value)} onFocus={(e) => e.currentTarget.select()} className="h-8 w-24 shrink-0 rounded-md bg-fg/5 px-2 text-center font-mono text-[12px] text-muted outline-none focus:bg-fg/8 focus:text-fg" />
+        <input aria-label="Name box: cell address or range name" value={box} onChange={(e) => setBox(e.target.value)} onFocus={(e) => e.currentTarget.select()} className="h-8 w-16 shrink-0 rounded-md wide:w-24 bg-fg/5 px-2 text-center font-mono text-[12px] text-muted outline-none focus:bg-fg/8 focus:text-fg" />
       </form>
       <Sigma className="size-4 shrink-0 text-gold" />
       <input

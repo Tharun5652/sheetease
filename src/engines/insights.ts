@@ -1,5 +1,5 @@
 // Smart insights: on-device statistics that describe a sheet in plain sentences.
-import type { Sheet } from '@/types'
+import type { Sheet, Workbook } from '@/types'
 import { computeSheet, formatValue } from './formula'
 
 export interface Insight {
@@ -8,17 +8,17 @@ export interface Insight {
   tone: 'info' | 'good' | 'warn'
 }
 
-export function insightsFor(sheet: Sheet): Insight[] {
+export function insightsFor(sheet: Sheet, wb?: Workbook): Insight[] {
   const out: Insight[] = []
   if (!sheet.rows.length) return [{ title: 'No records yet', detail: 'Add a few records and SheetEase will summarise them here.', tone: 'info' }]
-  const { values, totals } = computeSheet(sheet)
+  const { values, totals } = computeSheet(sheet, wb)
   out.push({ title: `${sheet.rows.length.toLocaleString('en-IN')} records`, detail: `in ${sheet.columns.length} columns.`, tone: 'info' })
   sheet.columns.forEach((c, ci) => {
     const nums = values.map((r) => r[ci]).filter((v): v is number => typeof v === 'number')
     if (nums.length >= 3 && (c.type === 'number' || c.type === 'currency' || c.type === 'formula')) {
       const mean = nums.reduce((a, b) => a + b, 0) / nums.length
       const sd = Math.sqrt(nums.reduce((a, b) => a + (b - mean) ** 2, 0) / nums.length)
-      if (totals[ci] !== null) out.push({ title: `${c.name}: ${formatValue(totals[ci], c.type === 'formula' ? undefined : c)} in total`, detail: `Average ${formatValue(Math.round(mean * 100) / 100, c.type === 'formula' ? undefined : c)} per record; highest ${formatValue(Math.max(...nums), c.type === 'formula' ? undefined : c)}.`, tone: 'info' })
+      if (totals[ci] !== null) out.push({ title: `${c.name}: ${formatValue(totals[ci], c)} in total`, detail: `Average ${formatValue(Math.round(mean * 100) / 100, c)} per record; highest ${formatValue(Math.max(...nums), c)}.`, tone: 'info' })
       if (sd > 0) {
         const outliers = values.map((r, ri) => ({ v: r[ci], ri })).filter((x) => typeof x.v === 'number' && Math.abs(((x.v as number) - mean) / sd) > 2.5)
         if (outliers.length) out.push({ title: `Unusual ${c.name.toLowerCase()} values`, detail: `Row${outliers.length > 1 ? 's' : ''} ${outliers.slice(0, 5).map((o) => o.ri + 1).join(', ')} ${outliers.length > 1 ? 'are' : 'is'} far from the usual range. Worth a second look.`, tone: 'warn' })

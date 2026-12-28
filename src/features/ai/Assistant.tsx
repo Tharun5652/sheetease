@@ -61,10 +61,10 @@ export default function Assistant() {
       </div>
       {tab === 'do' ? <Command wb={wb} sheetId={sheet?.id} workbooks={workbooks} /> : tab === 'create' ? <CreateSheet /> : !sheet || !wb ? (
         <div className="panel p-6 text-muted">Create or import a workbook first. Then the assistant can add to it and answer questions about it.</div>
-      ) : tab === 'enter' ? <EnterRecords key={sheet.id} wbId={wb.id} sheetId={sheet.id} sheetColumns={sheet.columns} sheetName={sheet.name} /> : tab === 'ask' ? <Ask key={sheet.id} sheet={sheet} /> : (
+      ) : tab === 'enter' ? <EnterRecords key={sheet.id} wbId={wb.id} sheetId={sheet.id} sheetColumns={sheet.columns} sheetName={sheet.name} /> : tab === 'ask' ? <Ask key={sheet.id} sheet={sheet} wb={wb} /> : (
         <div className="panel max-w-xl p-5">
           <p className="mb-4 text-[14px] text-muted">Pick what you want to calculate. The builder writes the formula, explains it, and shows the result on your first record. Copy it into a Calculation column in the editor.</p>
-          <FormulaBuilder sheet={sheet} onUse={(f) => { void navigator.clipboard?.writeText(f); notify.success('Formula copied', f) }} />
+          <FormulaBuilder sheet={sheet} wb={wb} onUse={(f) => { void navigator.clipboard?.writeText(f); notify.success('Formula copied', f) }} />
         </div>
       )}
     </div>
@@ -169,20 +169,20 @@ function EnterRecords({ wbId, sheetId, sheetColumns, sheetName }: { wbId: string
   )
 }
 
-function Ask({ sheet }: { sheet: import('@/types').Sheet }) {
+function Ask({ sheet, wb }: { sheet: import('@/types').Sheet; wb: import('@/types').Workbook }) {
   const [q, setQ] = useState('')
   const [log, setLog] = useState<{ q: string; a: Answer }[]>([])
-  const insights = useMemo(() => insightsFor(sheet), [sheet])
+  const insights = useMemo(() => insightsFor(sheet, wb), [sheet, wb])
   const num = sheet.columns.find((c) => c.type === 'currency' || c.type === 'formula' || c.type === 'number')
   const cat = sheet.columns.find((c) => c.type === 'select')
   const examples = [num && `total ${num.name}`, num && cat && `average ${num.name} by ${cat.name}`, cat && `how many where ${cat.name} is ${cat.options?.[0] ?? ''}`, 'what is missing'].filter(Boolean) as string[]
-  const ask = (text: string) => { if (!text.trim()) return; setLog((l) => [{ q: text, a: answer(text, sheet) }, ...l]); setQ('') }
+  const ask = (text: string) => { if (!text.trim()) return; setLog((l) => [{ q: text, a: answer(text, sheet, wb) }, ...l]); setQ('') }
   const [busyAi, setBusyAi] = useState(false)
   const askAi = async (i: number, question: string) => {
     setBusyAi(true)
     try {
       const { askLocalModel } = await import('@/services/localai')
-      const text = await askLocalModel(question, sheetContext(sheet))
+      const text = await askLocalModel(question, sheetContext(sheet, undefined, wb))
       setLog((l) => l.map((x, j) => (j === i ? { q: x.q, a: { text: text || 'The model had no answer.' } } : x)))
     } catch (e) { notify.error('On-device AI', errorMessage(e)) } finally { setBusyAi(false) }
   }

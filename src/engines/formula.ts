@@ -214,11 +214,33 @@ export function toNumber(v: FValue): number {
   if (typeof v === 'boolean') return v ? 1 : 0
   if (isError(v)) throw new Error(v)
   const n = Number(String(v).replace(/[,₹$€£\s]/g, ''))
-  if (Number.isNaN(n)) throw new Error(ERR.value)
+  if (Number.isNaN(n)) {
+    // Dates are kept as text (2026-12-28); in arithmetic they count as Excel day numbers.
+    const d = dateSerial(v)
+    if (d === null) throw new Error(ERR.value)
+    return d
+  }
   return n
 }
-const numbersIn = (vals: FValue[]) => flat(vals).filter((x): x is number => typeof x === 'number')
-const toStr = (v: FValue): string => (Array.isArray(v) ? toStr(v[0] ?? null) : v === null ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v))
+const DATE_TEXT = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/
+/** The Excel day number of a date written as text, or null when it isn't one. */
+function dateSerial(v: FValue): number | null {
+  const m = typeof v === 'string' ? DATE_TEXT.exec(v.trim()) : null
+  if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return null
+  return (Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)) - Date.UTC(1899, 11, 30)) / 86400000
+}
+/** The numbers in a list. An error in any cell is passed on, as in Excel, so a total never hides it. */
+const numbersIn = (vals: FValue[]) => flat(vals).filter((x): x is number => { if (isError(x)) throw new Error(x); return typeof x === 'number' })
+/** MIN and MAX of a column of dates give a date. */
+function extreme(vals: FValue[], pick: (...n: number[]) => number): FValue {
+  const n = numbersIn(vals)
+  if (n.length) return pick(...n)
+  const dates = flat(vals).filter((x): x is string => dateSerial(x) !== null).sort()
+  return dates.length ? (pick === Math.min ? dates[0] : dates[dates.length - 1]) : 0
+}
+const toStr = (v: FValue): string => { if (isError(v)) throw new Error(v); return plain(v) }
+/** Text of a value for comparing and grouping, where an error is just another value. */
+const plain = (v: FValue): string => (Array.isArray(v) ? plain(v[0] ?? null) : v === null ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v))
 const truthy = (v: FValue) => (typeof v === 'string' ? (v.toUpperCase() === 'TRUE' ? true : v.toUpperCase() === 'FALSE' ? false : toNumber(v) !== 0) : toNumber(v) !== 0)
 const round = (n: number, d: number, mode: Decimal.Rounding) => D(n).toDecimalPlaces(Math.max(0, d), mode).toNumber() * 1 + 0
 const roundNeg = (n: number, d: number, mode: Decimal.Rounding) => {
@@ -228,7 +250,7 @@ const roundNeg = (n: number, d: number, mode: Decimal.Rounding) => {
 }
 
 function matchCriteria(value: FValue, crit: FValue): boolean {
-  const c = toStr(crit)
+  const c = plain(crit)
   const m = /^(<=|>=|<>|=|<|>)?(.*)$/.exec(c)!
   const op = m[1] ?? '='
   const rhs = m[2]
@@ -237,7 +259,15 @@ function matchCriteria(value: FValue, crit: FValue): boolean {
     const ln = Number(value)
     return op === '=' ? ln === rn : op === '<>' ? ln !== rn : op === '<' ? ln < rn : op === '>' ? ln > rn : op === '<=' ? ln <= rn : ln >= rn
   }
-  const ls = toStr(value).toLowerCase()
+  const ls = plain(value).toLowerCase()
+  if (op !== '=' && op !== '<>') {
+    // ">=2026-01-05" compares dates; other text compares alphabetically. Empty cells never match.
+    if (ls === '' || isError(value)) return false
+    const a = dateSerial(value), b = dateSerial(rhs) ?? (rhs !== '' && !Number.isNaN(rn) ? rn : null)
+    if ((a === null) !== (b === null) || typeof value === 'number') return false
+    const d = a !== null && b !== null ? a - b : ls.localeCompare(rhs.toLowerCase())
+    return op === '<' ? d < 0 : op === '>' ? d > 0 : op === '<=' ? d <= 0 : d >= 0
+  }
   const re = new RegExp('^' + rhs.toLowerCase().replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$')
   return op === '<>' ? !re.test(ls) : re.test(ls)
 }
@@ -252,7 +282,7 @@ const all = (args: Node[], ev: (n: Node) => FValue) => args.map(ev)
 
 /** Columns in a range argument, so lookups can walk a flat range as a table. */
 const widthOf = (n: Node): number => (n.k === 'range' || n.k === 'colrange' ? n.c2 - n.c1 + 1 : n.k === 'xref' ? widthOf(n.node) : 1)
-const same = (a: FValue, b: FValue) => (typeof a === 'number' || typeof b === 'number' ? Number(a) === Number(b) && a !== null && a !== '' : toStr(a).trim().toLowerCase() === toStr(b).trim().toLowerCase())
+const same = (a: FValue, b: FValue) => (typeof a === 'number' || typeof b === 'number' ? Number(a) === Number(b) && a !== null && a !== '' : plain(a).trim().toLowerCase() === plain(b).trim().toLowerCase())
 // ---- Excel lookup semantics (VLOOKUP, HLOOKUP, MATCH) ----
 // Exact matches ignore case and accept wildcards (* any text, ? one character, ~ escapes).
 function wildcardRe(pattern: string) {
@@ -306,9 +336,9 @@ export const FUNCTIONS: Record<string, Fn> = {
     if (!n.length) throw new Error(ERR.div0)
     return n.reduce((s, x) => s.plus(x), D(0)).div(n.length).toNumber()
   },
-  MIN: (a, ev) => { const n = numbersIn(all(a, ev)); return n.length ? Math.min(...n) : 0 },
-  MAX: (a, ev) => { const n = numbersIn(all(a, ev)); return n.length ? Math.max(...n) : 0 },
-  COUNT: (a, ev) => numbersIn(all(a, ev)).length,
+  MIN: (a, ev) => extreme(all(a, ev), Math.min),
+  MAX: (a, ev) => extreme(all(a, ev), Math.max),
+  COUNT: (a, ev) => flat(all(a, ev)).filter((v) => typeof v === 'number' || dateSerial(v) !== null).length,
   COUNTA: (a, ev) => flat(all(a, ev)).filter((v) => v !== null && v !== '').length,
   COUNTBLANK: (a, ev) => flat(all(a, ev)).filter((v) => v === null || v === '').length,
   COUNTIF: (a, ev) => { const r = flat(ev(a[0])); const c = ev(a[1]); return r.filter((v) => matchCriteria(v, c)).length },
@@ -347,7 +377,7 @@ export const FUNCTIONS: Record<string, Fn> = {
   RIGHT: (a, ev) => { const s = toStr(ev(a[0])); const n = a[1] ? toNumber(ev(a[1])) : 1; return n ? s.slice(-n) : '' },
   MID: (a, ev) => toStr(ev(a[0])).substr(toNumber(ev(a[1])) - 1, toNumber(ev(a[2]))),
   TODAY: () => today(),
-  NOW: () => new Date().toISOString().slice(0, 16).replace('T', ' '),
+  NOW: () => { const d = new Date(); return `${today()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` },
   YEAR: (a, ev) => toDate(ev(a[0])).getUTCFullYear(),
   MONTH: (a, ev) => toDate(ev(a[0])).getUTCMonth() + 1,
   DAY: (a, ev) => toDate(ev(a[0])).getUTCDate(),
@@ -391,13 +421,26 @@ export const FUNCTIONS: Record<string, Fn> = {
 
 const iso = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 /** The common TEXT() formats: numbers (0, 0.00, #,##0, #,##0.00, 0%, ₹#,##0.00) and dates (dd, mm, mmm, mmmm, yy, yyyy). */
 function textFormat(v: FValue, fmt: string): string {
-  if (/[dmy]/i.test(fmt) && !/[#0]/.test(fmt)) {
-    const d = toDate(v)
-    return fmt.replace(/yyyy|yy|mmmm|mmm|mm|m|dd|d/gi, (t) => {
+  if (/[dmyh]/i.test(fmt) && !/[#0]/.test(fmt)) {
+    const d = /[dy]/i.test(fmt) || !/h/i.test(fmt) ? toDate(v) : new Date(0)
+    const time = /h/i.test(fmt) ? timeParts(v) : null
+    const noon = /am\/pm/i.test(fmt)
+    // "m" means minutes after hours or before seconds, months everywhere else (as in Excel).
+    return fmt.replace(/am\/pm|(?<=h+[^a-z]*)mm?|mm?(?=[^a-z]*s)|hh?|ss?|yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d/gi, (t, at: number) => {
       const k = t.toLowerCase()
+      if (time) {
+        const h = noon ? time.h % 12 || 12 : time.h
+        if (k === 'am/pm') return time.h < 12 ? 'AM' : 'PM'
+        if (k[0] === 'h') return k.length > 1 ? pad2(h) : String(h)
+        if (k[0] === 's') return k.length > 1 ? pad2(time.s) : String(time.s)
+        if (/^mm?$/.test(k) && (/h+[^a-z]*$/i.test(fmt.slice(0, at)) || /^[^a-z]*s/i.test(fmt.slice(at + k.length)))) return k.length > 1 ? pad2(time.m) : String(time.m)
+      }
+      if (k === 'dddd') return DAYS_LONG[d.getUTCDay()]
+      if (k === 'ddd') return DAYS_LONG[d.getUTCDay()].slice(0, 3)
       if (k === 'yyyy') return String(d.getUTCFullYear())
       if (k === 'yy') return String(d.getUTCFullYear()).slice(-2)
       if (k === 'mmmm') return MONTHS_LONG[d.getUTCMonth()]
@@ -584,7 +627,7 @@ function solve(f: (x: number) => number, guess: number) {
 }
 const r10 = (n: number) => Number(n.toPrecision(15))
 function uniqueRows(m: Matrix, exactlyOnce = false) {
-  const key = (r: FValue[]) => r.map((x) => toStr(x).toLowerCase()).join('\u0001')
+  const key = (r: FValue[]) => r.map((x) => plain(x).toLowerCase()).join('\u0001')
   const counts = new Map<string, number>()
   for (const r of m) counts.set(key(r), (counts.get(key(r)) ?? 0) + 1)
   const seen = new Set<string>()
@@ -594,7 +637,7 @@ function cmpValues(x: FValue, y: FValue) {
   if (typeof x === 'number' && typeof y === 'number') return x - y
   if (typeof x === 'number') return -1
   if (typeof y === 'number') return 1
-  return toStr(x).localeCompare(toStr(y), undefined, { sensitivity: 'base', numeric: true })
+  return plain(x).localeCompare(plain(y), undefined, { sensitivity: 'base', numeric: true })
 }
 const transpose = (m: Matrix): Matrix => (m.length ? m[0].map((_, c) => m.map((r) => r[c] ?? null)) : [])
 const asResult = (m: Matrix): FValue => (m.length === 1 && m[0].length === 1 ? m[0][0] : m)
@@ -805,18 +848,30 @@ Object.assign(FUNCTIONS, {
 
 export const SUPPORTED_FUNCTIONS = Object.keys(FUNCTIONS).sort()
 
+const isDay = (v: FValue) => typeof v === 'string' && v.length === 10 && dateSerial(v) !== null
+
 function binary(op: string, a: FValue, b: FValue): FValue {
   if (isError(a)) throw new Error(a)
   if (isError(b)) throw new Error(b)
   switch (op) {
-    case '+': return D(toNumber(a)).plus(toNumber(b)).toNumber()
-    case '-': return D(toNumber(a)).minus(toNumber(b)).toNumber()
+    case '+': case '-': {
+      const x = toNumber(a), y = toNumber(b)
+      const n = op === '+' ? D(x).plus(y).toNumber() : D(x).minus(y).toNumber()
+      // A date plus or minus days is a date; a date minus a date is a number of days.
+      const da = isDay(a), db = isDay(b)
+      return (da && !db) || (db && !da && op === '+') ? iso(new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000)) : n
+    }
     case '*': return D(toNumber(a)).mul(toNumber(b)).toNumber()
     case '/': { const d = toNumber(b); if (d === 0) throw new Error(ERR.div0); return D(toNumber(a)).div(d).toNumber() }
     case '^': return Math.pow(toNumber(a), toNumber(b))
     case '&': return toStr(a) + toStr(b)
     default: {
       const na = typeof a === 'number' || typeof b === 'number'
+      if (na) {
+        // A number against words: never equal, and words sort after numbers (as in Excel).
+        const word = (v: FValue) => { if (typeof v !== 'string') return false; try { toNumber(v); return v.trim() === '' } catch { return true } }
+        if (word(a) || word(b)) return op === '<>' ? true : op === '=' ? false : word(a) ? op[0] === '>' : op[0] === '<'
+      }
       const x = na ? toNumber(a) : toStr(a).toLowerCase()
       const y = na ? toNumber(b) : toStr(b).toLowerCase()
       switch (op) {
@@ -940,6 +995,27 @@ export function coerce(v: CellValue, col?: Column): FValue {
   return v
 }
 
+/** A number typed or pasted by a person: "1,250", "₹ 499", "Rs. 40". Null when it isn't one. */
+export function typedNumber(text: string): number | null {
+  const t = text.trim().replace(/^(?:rs\.?|inr|₹|\$|€|£)\s*/i, '').replace(/[,\s]/g, '')
+  return /^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null
+}
+
+/** Ids of the calculation columns whose result is money: built from money columns, directly or through another calculation. */
+export function moneyColumns(cols: Column[]): Set<string> {
+  const names = new Set(cols.filter((c) => c.type === 'currency').map((c) => `[${c.name.toLowerCase()}]`))
+  const out = new Set<string>()
+  for (let more = true; more;) {
+    more = false
+    for (const c of cols) {
+      if (c.type !== 'formula' || out.has(c.id) || /%|percent|ratio|\bdays\b/i.test(c.name)) continue
+      if (![...names].some((m) => (c.formula ?? '').toLowerCase().includes(m))) continue
+      out.add(c.id); names.add(`[${c.name.toLowerCase()}]`); more = true
+    }
+  }
+  return out
+}
+
 const moneyFormulas = new Map<string, boolean>()
 
 /** Rows × columns of a dynamic-array result; a flat array is one column. */
@@ -982,8 +1058,8 @@ function makeEngine(sheet: Sheet, env: EngineEnv): Engine {
   const cols = sheet.columns
   const rows = sheet.rows
   // A calculation built from money columns is shown as money (₹0.00), like the Excel export does.
-  const money = cols.filter((c) => c.type === 'currency').map((c) => `[${c.name.toLowerCase()}]`)
-  for (const c of cols) if (c.type === 'formula') moneyFormulas.set(c.id, money.some((m) => (c.formula ?? '').toLowerCase().includes(m)))
+  const money = moneyColumns(cols)
+  for (const c of cols) if (c.type === 'formula') moneyFormulas.set(c.id, money.has(c.id))
   const nameIdx = new Map(cols.map((c, i) => [c.name.trim().toLowerCase(), i]))
   let memo = new Map<string, FValue>()
   const parsed = new Map<string, Node | string>()

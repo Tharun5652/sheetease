@@ -21,8 +21,8 @@ export default function Present() {
   const shield = useUI((s) => s.privacyShield)
   const setUI = useUI((s) => s.set)
   const [page, setPage] = useState(0)
-  const computed = useMemo(() => (sheet ? computeSheet(sheet) : null), [sheet])
-  const insights = useMemo(() => (sheet ? insightsFor(sheet).slice(0, 3) : []), [sheet])
+  const computed = useMemo(() => (sheet ? computeSheet(sheet, wb ?? undefined) : null), [sheet, wb])
+  const insights = useMemo(() => (sheet ? insightsFor(sheet, wb ?? undefined).slice(0, 3) : []), [sheet, wb])
   if (!wb || !sheet || !computed) return null
   const cols = sheet.columns.filter((c) => c.type !== 'photo')
   const pages = Math.max(1, Math.ceil(sheet.rows.length / PAGE))

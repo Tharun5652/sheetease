@@ -68,9 +68,11 @@ export default function FormEntry() {
   const fields = useMemo(() => (sheet ? sheet.columns.filter((c) => c.type !== 'formula' && isVisible(c, cells)) : []), [sheet, cells])
   const live = useMemo(() => {
     if (!sheet) return []
-    const probe = computeSheet({ ...sheet, rows: [{ ...blankRow([]), cells: normalise(cells, sheet.columns) }] })
-    return sheet.columns.map((c, i) => (c.type === 'formula' ? { c, v: probe.values[0][i] } : null)).filter(Boolean) as { c: Column; v: unknown }[]
-  }, [sheet, cells])
+    // Work it out in place, after the saved records, so formulas that look at other rows or sheets are right too.
+    const next = { ...sheet, rows: [...sheet.rows, { ...blankRow([]), cells: normalise(cells, sheet.columns) }] }
+    const probe = computeSheet(next, wb ? { ...wb, sheets: wb.sheets.map((s) => (s.id === next.id ? next : s)) } : undefined)
+    return sheet.columns.map((c, i) => (c.type === 'formula' ? { c, v: probe.values[sheet.rows.length][i] } : null)).filter(Boolean) as { c: Column; v: unknown }[]
+  }, [sheet, wb, cells])
 
   if (!wb || !sheet) return <div className="p-8"><div className="skeleton h-96" /></div>
 
@@ -179,7 +181,7 @@ export default function FormEntry() {
         {live.length > 0 && (
           <div className="panel flex flex-wrap gap-x-6 gap-y-2 p-4">
             {live.map(({ c, v }) => (
-              <div key={c.id}><p className="text-[12px] text-muted">{c.name}</p><p className="font-display text-[20px] font-bold tabular-nums">{formatValue(v as never) || '—'}</p></div>
+              <div key={c.id}><p className="text-[12px] text-muted">{c.name}</p><p className="font-display text-[20px] font-bold tabular-nums">{formatValue(v as never, c) || '—'}</p></div>
             ))}
           </div>
         )}
@@ -262,7 +264,7 @@ function Field({ col, value, error, onChange, inputRef, theme, memory, onCamera,
       <div>
         {label}
         <div className="flex flex-col items-start gap-2">
-          <GlassDateReel mode="date" aria-label={col.name} value={str ? `${str}` : null} onValueChange={(v) => onChange(v ? v.slice(0, 10) : null)} />
+          <GlassDateReel mode="date" intro={false} aria-label={col.name} value={str ? `${str}` : null} onValueChange={(v) => onChange(v ? v.slice(0, 10) : null)} />
           <div className="flex gap-2">
             <button type="button" className="btn-plain border border-line !h-9" onClick={() => onChange(resolveDefault('=TODAY()'))}>Today</button>
             <input type="date" className="field !h-9 !w-auto" value={str} onChange={(e) => onChange(e.target.value || null)} aria-label={`${col.name} (keyboard)`} />

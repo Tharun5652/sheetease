@@ -20,7 +20,7 @@ export default function Doctor() {
   const wb = workbooks.find((w) => w.id === wid)
   const [sheetId, setSheetId] = useState<string | null>(null)
   const sheet = wb?.sheets.find((s) => s.id === sheetId) ?? wb?.sheets[0]
-  const issues = useMemo(() => (sheet ? diagnose(sheet) : []), [sheet])
+  const issues = useMemo(() => (sheet ? diagnose(sheet, wb) : []), [sheet, wb])
   const fixable = issues.filter((i) => i.fix)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   useEffect(() => setChosen(new Set(fixable.filter((i) => i.severity !== 'error' || i.kind === 'type').map((i) => i.id))), [sheet?.id, issues.length]) // eslint-disable-line react-hooks/exhaustive-deps

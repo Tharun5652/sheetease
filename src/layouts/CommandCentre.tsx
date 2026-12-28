@@ -58,7 +58,7 @@ export function CommandCentre({ className = 'w-full', arrive = false, onDone }: 
           const needle = q.toLowerCase()
           for (const w of all) for (const s of w.sheets) {
             if (signal.aborted || out.length >= 12) break
-            const { values } = computeSheet(s)
+            const { values } = computeSheet(s, w)
             values.forEach((row, ri) => {
               if (out.length >= 12) return
               const text = row.map((v, ci) => formatValue(v, s.columns[ci])).join(' · ')

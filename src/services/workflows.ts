@@ -1,6 +1,6 @@
 // High-level actions shared by the UI, the command centre and automation recipes.
 import { db } from '@/database/db'
-import { addAttachment, attachmentValue, createWorkbook, logActivity, snapshot } from '@/database/repo'
+import { addAttachment, attachmentValue, createWorkbook, localDay, logActivity, saveWorkbook, snapshot } from '@/database/repo'
 import { workbookToXlsx, xlsxToSheets } from '@/engines/excel'
 import { csvToSheet, sheetToCsv } from '@/engines/csv'
 import { workbookToPdf } from '@/engines/pdf'
@@ -10,11 +10,12 @@ import { computeSheet } from '@/engines/formula'
 import type { ExportProfile, Recipe, RecipeStep, Sheet, Workbook } from '@/types'
 import { deliver } from './files'
 import { uid } from '@/utils/id'
+import { useEditor } from '@/store/editor'
 import { useUI } from '@/store/ui'
 import { track } from './telemetry'
 
 const loadPhoto = (id: string) => db.attachments.get(id)
-const stamp = () => new Date().toISOString().slice(0, 10)
+const stamp = () => localDay()
 
 export async function exportXlsx(wb: Workbook, opts: { profile?: ExportProfile; how?: 'download' | 'share'; onProgress?: (d: number, t: number) => void; signal?: AbortSignal; record?: boolean } = {}) {
   const blob = await workbookToXlsx(wb, { profile: opts.profile, loadPhoto, onProgress: opts.onProgress, signal: opts.signal })
@@ -33,7 +34,7 @@ export async function exportPdf(wb: Workbook, opts: { profile?: ExportProfile; h
 }
 
 export async function exportCsv(wb: Workbook, sheet: Sheet, record = true) {
-  const blob = new Blob([sheetToCsv(sheet)], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob([sheetToCsv(sheet, undefined, wb)], { type: 'text/csv;charset=utf-8' })
   await deliver(blob, `${wb.name} - ${sheet.name} ${stamp()}.csv`)
   track('export_csv')
   if (record) await logActivity('Exported CSV', `${wb.name} · ${sheet.name}`, wb.id, { type: 'export-csv' })
@@ -103,7 +104,18 @@ export async function runRecipe(recipe: Recipe, workbookId: string | null, log: 
   track('recipe_run')
   const lines: string[] = []
   const say = (s: string) => { lines.push(s); log(s) }
+  // Edits still waiting to be saved in the open workbook come first.
+  await useEditor.getState().flush()
   let wb = workbookId ? await db.workbooks.get(workbookId) : undefined
+  // "Only today's records" narrows the exports, never the saved workbook.
+  let only: { columnId: string; day: string } | null = null
+  const view = () => {
+    const f = only
+    return f ? { ...wb!, sheets: wb!.sheets.map((s) => (s.columns.some((c) => c.id === f.columnId) ? { ...s, rows: s.rows.filter((r) => String(r.cells[f.columnId] ?? '').slice(0, 10) === f.day) } : s)) } : wb!
+  }
+  const needColumn = (id: string) => {
+    if (!wb!.sheets.some((s) => s.columns.some((c) => c.id === id))) throw new Error('The column this step uses is not in the workbook any more. Edit the recipe and choose a column.')
+  }
   let ok = true
   try {
     for (const step of recipe.steps) {
@@ -116,46 +128,46 @@ export async function runRecipe(recipe: Recipe, workbookId: string | null, log: 
         case 'doctor': {
           let fixed = 0
           const sheets = wb!.sheets.map((s) => {
-            const safe = diagnose(s).filter((i) => i.fix && 'value' in i.fix && ['whitespace', 'type', 'option'].includes(i.kind))
+            const safe = diagnose(s, wb).filter((i) => i.fix && 'value' in i.fix && ['whitespace', 'type', 'option'].includes(i.kind))
             fixed += safe.length
             return safe.length ? applyFixes(s, safe) : s
           })
           if (fixed) {
             await snapshot(wb!, 'Before recipe fixes')
             wb = { ...wb!, sheets, updatedAt: Date.now() }
-            await db.workbooks.put(wb)
+            await saveWorkbook(wb)
           }
-          const remaining = wb!.sheets.reduce((n, s) => n + diagnose(s).filter((i) => i.severity === 'error').length, 0)
+          const remaining = wb!.sheets.reduce((n, s) => n + diagnose(s, wb).filter((i) => i.severity === 'error').length, 0)
           say(`Excel Doctor applied ${fixed} safe fix${fixed === 1 ? '' : 'es'}; ${remaining} problem${remaining === 1 ? '' : 's'} need${remaining === 1 ? 's' : ''} a person.`)
           break
         }
         case 'sort': {
-          wb = { ...wb!, sheets: wb!.sheets.map((s) => sortSheet(s, step.columnId, step.dir)) }
-          await db.workbooks.put(wb)
+          needColumn(step.columnId)
+          wb = { ...wb!, sheets: wb!.sheets.map((s) => sortSheet(s, step.columnId, step.dir, wb)) }
+          await saveWorkbook(wb)
           say('Sorted the records.')
           break
         }
         case 'filter-today': {
-          const today = new Date().toISOString().slice(0, 10)
-          const local = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
-          wb = { ...wb!, sheets: wb!.sheets.map((s) => (s.columns.some((c) => c.id === step.columnId) ? { ...s, rows: s.rows.filter((r) => [today, local].includes(String(r.cells[step.columnId] ?? '').slice(0, 10))) } : s)) }
-          say(`Kept today’s records for the following exports (${wb.sheets.reduce((n, s) => n + s.rows.length, 0)}). The workbook itself is unchanged.`)
+          needColumn(step.columnId)
+          only = { columnId: step.columnId, day: localDay() }
+          say(`Kept today’s records for the following exports (${view().sheets.reduce((n, s) => n + s.rows.length, 0)}). The workbook itself is unchanged.`)
           break
         }
         case 'export-xlsx': {
           const profile = step.profileId ? await db.profiles.get(step.profileId) : undefined
-          await exportXlsx(wb!, { profile, record: false })
+          await exportXlsx(view(), { profile, record: false })
           say('Exported the Excel file.')
           break
         }
         case 'export-pdf': {
           const profile = step.profileId ? await db.profiles.get(step.profileId) : undefined
-          await exportPdf(wb!, { profile, record: false })
+          await exportPdf(view(), { profile, record: false })
           say('Exported the PDF report.')
           break
         }
         case 'export-csv':
-          for (const s of wb!.sheets) await exportCsv(wb!, s, false)
+          for (const s of view().sheets) await exportCsv(view(), s, false)
           say('Exported CSV.')
           break
         case 'backup': {
@@ -175,10 +187,10 @@ export async function runRecipe(recipe: Recipe, workbookId: string | null, log: 
   return ok
 }
 
-export function sortSheet(s: Sheet, columnId: string, dir: 'asc' | 'desc'): Sheet {
+export function sortSheet(s: Sheet, columnId: string, dir: 'asc' | 'desc', wb?: Workbook): Sheet {
   const ci = s.columns.findIndex((c) => c.id === columnId)
   if (ci < 0) return s
-  const { values } = computeSheet(s)
+  const { values } = computeSheet(s, wb)
   const order = s.rows.map((r, i) => ({ r, v: values[i][ci] }))
   order.sort((a, b) => {
     const x = a.v, y = b.v

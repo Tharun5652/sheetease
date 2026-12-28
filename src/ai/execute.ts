@@ -119,7 +119,7 @@ export function prepare(plan: Plan, ctx: RunContext): Prepared {
         comp.values.forEach((row, ri) => row.forEach((v, ci) => {
           if (found.length < 6 && typeof v === 'string' && /^#[A-Z/0!?]+/.test(v)) found.push({ label: `Row ${ri + 1}, ${sheet.columns[ci].name}`, value: `${v} — ${ERROR_HELP[v] ?? 'Check the values this formula uses.'}` })
         }))
-        const issues = diagnose(sheet).filter((i) => i.kind === 'formula').slice(0, 3)
+        const issues = diagnose(sheet, ctx.wb).filter((i) => i.kind === 'formula').slice(0, 3)
         if (found.length || issues.length) return done({ message: `I found ${found.length || issues.length} problem${(found.length || issues.length) > 1 ? 's' : ''} in “${sheet.name}”.`, table: found.length ? found : issues.map((i) => ({ label: 'Formula', value: i.message })) })
         return done({ message: `No formula errors in “${sheet.name}” right now. Tell me the code you see (for example #N/A) and I’ll explain it.` })
       }

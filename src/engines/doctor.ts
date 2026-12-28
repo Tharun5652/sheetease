@@ -1,6 +1,6 @@
 // Excel Doctor: deterministic checks that find problems in a sheet and propose fixes.
 // Nothing is changed until the user reviews the before/after preview and applies it.
-import type { CellValue, Sheet } from '@/types'
+import type { CellValue, Sheet, Workbook } from '@/types'
 import { computeSheet, isError, isFormula } from './formula'
 
 export type Severity = 'error' | 'warning' | 'tip'
@@ -33,9 +33,9 @@ export function levenshtein(a: string, b: string) {
   return prev[n]
 }
 
-export function diagnose(sheet: Sheet): Issue[] {
+export function diagnose(sheet: Sheet, wb?: Workbook): Issue[] {
   const issues: Issue[] = []
-  const { values } = computeSheet(sheet)
+  const { values } = computeSheet(sheet, wb)
   let n = 0
   const add = (i: Omit<Issue, 'id'>) => issues.push({ ...i, id: `i${n++}` })
 
