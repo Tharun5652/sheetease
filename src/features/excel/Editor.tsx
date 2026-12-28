@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUpAZ, CheckCheck, ChevronDown, Columns3, Copy, FormInput, History, LayoutList, MonitorPlay, PanelRight, Pencil, Plus, Rows3, Search, Sigma, Sparkles, Stethoscope, Table2, Trash2, X, Filter } from 'lucide-react'
+import { AlertTriangle, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUpAZ, CheckCheck, FileUp, ReceiptText, ChevronDown, Columns3, Copy, FormInput, History, LayoutList, MonitorPlay, PanelRight, Pencil, Plus, Rows3, Search, Sigma, Sparkles, Stethoscope, Table2, Trash2, X, Filter } from 'lucide-react'
 import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useMedia } from '@/hooks/useMedia'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,7 +8,7 @@ import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, Gla
 import { Checkbox } from '@/components/shared/Controls'
 import { blankRow, useEditor } from '@/store/editor'
 import { newColumn, newSheet, logActivity } from '@/database/repo'
-import { computeSheet, formatValue } from '@/engines/formula'
+import { computeSheet, formatValue, typedNumber } from '@/engines/formula'
 import { parseEntry } from '@/engines/command'
 import { sortSheet } from '@/services/workflows'
 import type { CellValue, Column, Row } from '@/types'
@@ -24,12 +24,15 @@ import { downloadExport } from './ExportMenu'
 import type { CellStyle } from '@/types'
 import { ColumnEditor } from './ColumnEditor'
 import { PhotoManager } from './PhotoManager'
+import { MobileBar } from './MobileBar'
+import { ImportRows, pickRowsFile, type RowsFile } from './ImportRows'
+import { billRows } from '@/engines/invoice'
 import { ExportMenu } from './ExportMenu'
 import { EditorAssistant } from './EditorAssistant'
 import { RecordCards } from './RecordCards'
 import { confirm } from '@/components/shared/Confirm'
 import { prompt } from '@/components/shared/Prompt'
-import { notify } from '@/components/shared/notify'
+import { errorMessage, notify } from '@/components/shared/notify'
 import { Pill } from '@/components/shared/ui'
 import { colLetter, cn, letterIndex } from '@/utils/id'
 import { resolvedTheme, useUI } from '@/store/ui'
@@ -39,6 +42,11 @@ type FilterRule = { colId: string; op: 'contains' | 'equals' | 'empty' | 'notemp
 
 export default function Editor() {
   const narrow = useMedia('(max-width: 639px)')
+  // The same rule as the `wide:` variant: phones in either direction get the compact tools.
+  const compact = !useMedia('(min-width: 48rem) and (min-height: 32rem)')
+  const [ranging, setRanging] = useState(false)
+  const [fullTools, setFullTools] = useState(false)
+  const [rowsFile, setRowsFile] = useState<RowsFile | null>(null)
   const { id } = useParams()
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -50,6 +58,8 @@ export default function Editor() {
   const [extent, setExtent] = useState<CellPos | null>(null)
   const setActive = useCallback((a: CellPos | null) => { setActiveRaw(a); setExtent(a) }, [])
   const onSelect = useCallback((a: CellPos | null, e?: CellPos | null) => { setActiveRaw(a); setExtent(e === undefined ? a : e) }, [])
+  const bill = (ids: string[]) => nav(`/app/w/${id}/bill?sheet=${sheetId ?? ''}&rows=${ids.join(',')}`)
+  const addFromFile = async () => { try { setRowsFile(await pickRowsFile()) } catch (e) { notify.error('That file could not be read', errorMessage(e)) } }
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [painter, setPainter] = useState<CellStyle | null>(null)
   const [showFormulas, setShowFormulas] = useState(false)
@@ -119,9 +129,9 @@ export default function Editor() {
     let out = list.map((x) => x.r)
     const hidden = new Set([...(sheet.hiddenRows ?? []), ...(sheet.groups ?? []).filter((g) => g.collapsed).flatMap((g) => g.rowIds)])
     if (hidden.size) out = out.filter((r) => !hidden.has(r.id))
-    if (sort) out = sortSheet({ ...sheet, rows: out }, sort.colId, sort.dir).rows
+    if (sort) out = sortSheet({ ...sheet, rows: out }, sort.colId, sort.dir, wb ?? undefined).rows
     return out
-  }, [sheet, computed, query, filters, sort])
+  }, [sheet, wb, computed, query, filters, sort])
 
   const sel: Sel | null = active ? selOf(active, extent ?? active) : null
   const ctx: ops.Ctx | null = sheet ? { sheet, rows, sel, active } : null
@@ -175,6 +185,8 @@ export default function Editor() {
   const onEdit = useCallback((rowId: string, colId: string, v: CellValue) => setCell(rowId, colId, v), [setCell])
   const onPaste = useCallback((start: CellPos, data: string[][]) => {
     if (!sheet) return
+    const across = Math.max(1, ...data.map((d) => d.length))
+    if (ops.blocked(sheet, rows.slice(start.r, start.r + data.length).map((r) => r.id), sheet.columns.slice(start.c, start.c + across).map((c) => c.id))) return
     updateSheet((s) => {
       const rowsCopy = [...s.rows]
       const visible = rows.map((r) => r.id)
@@ -192,7 +204,7 @@ export default function Editor() {
           if (!col || col.type === 'formula' || col.type === 'photo') return
           const t = raw.trim()
           // Pasted text that looks like a formula stays text, so a copied web page can't inject one.
-          cells[col.id] = t === '' ? null : (col.type === 'number' || col.type === 'currency') && !Number.isNaN(Number(t.replace(/[,₹\s]/g, ''))) ? Number(t.replace(/[,₹\s]/g, '')) : t.startsWith('=') ? "'" + t : t
+          cells[col.id] = t === '' ? null : (col.type === 'number' || col.type === 'currency') && typedNumber(t) !== null ? typedNumber(t) : t.startsWith('=') ? "'" + t : t
         })
         rowsCopy[idx] = { ...rowsCopy[idx], cells, updatedAt: Date.now() }
       }
@@ -224,6 +236,7 @@ export default function Editor() {
   }
   const deleteSelected = async () => {
     const ids = [...selected]
+    if (ops.blocked(sheet, ids)) return
     deleteRows(ids)
     setSelected(new Set())
     void logActivity('Deleted records', `${ids.length} · ${wb.name}`, wb.id)
@@ -233,9 +246,13 @@ export default function Editor() {
     const colName = await prompt({ title: 'Edit Selected Records', message: `Type a column name, then you’ll enter the new value for ${selected.size} records.`, label: 'Column name', value: sheet.columns.find((c) => c.type !== 'formula' && c.type !== 'photo')?.name })
     const col = sheet.columns.find((c) => c.name.toLowerCase() === colName?.toLowerCase())
     if (!col) return colName && notify.warning('No column with that name')
+    if (col.type === 'formula' || col.type === 'photo') return notify.info(`“${col.name}” can’t be filled this way`, col.type === 'formula' ? 'It is calculated. Change its formula in the column settings.' : 'Add photos from each record.')
+    if (ops.blocked(sheet, [...selected], [col.id])) return
     const value = await prompt({ title: `Set “${col.name}”`, label: 'New value', confirmLabel: 'Apply' })
     if (value === null) return
-    const v: CellValue = col.type === 'number' || col.type === 'currency' ? Number(value) : col.type === 'checkbox' ? /^(yes|true|1)$/i.test(value) : value
+    const numeric = col.type === 'number' || col.type === 'currency'
+    if (numeric && value.trim() && typedNumber(value) === null) return notify.warning(`“${value}” is not a number`, `“${col.name}” holds numbers, for example 1,250 or 49.50.`)
+    const v: CellValue = !value.trim() ? null : numeric ? typedNumber(value) : col.type === 'checkbox' ? /^(yes|true|1)$/i.test(value) : value
     updateSheet((s) => ({ ...s, rows: s.rows.map((r) => (selected.has(r.id) ? { ...r, cells: { ...r.cells, [col.id]: v }, updatedAt: Date.now() } : r)) }), 'Bulk edit')
     notify.success(`Updated ${selected.size} records`, undefined, { label: 'Undo', onAction: undo })
   }
@@ -325,6 +342,7 @@ export default function Editor() {
   }
   const confirmDelete = async (what: 'rows' | 'columns') => {
     if (!ctx?.sel) return
+    if (sheet.protection?.on) return void ops.blocked(sheet, [])
     const n = what === 'rows' ? sel!.r2 - sel!.r1 + 1 : sel!.c2 - sel!.c1 + 1
     if (what === 'columns' && n >= sheet.columns.filter((c) => !c.hidden).length) return notify.info('A sheet needs at least one column')
     if (!(await confirm({ title: `Delete ${n} ${what === 'rows' ? 'row' : 'column'}${n > 1 ? 's' : ''}?`, message: 'Formulas that pointed at them show #REF!. You can undo this.', confirmLabel: 'Delete' }))) return
@@ -341,9 +359,9 @@ export default function Editor() {
     ops.doMerge(ctx, center)
   }
   const saveCopy = async () => {
-    const { createWorkbook } = await import('@/database/repo')
+    const { duplicateWorkbook } = await import('@/database/repo')
     try {
-      const copy = await createWorkbook(`${wb.name} (copy)`, structuredClone(wb.sheets), { emoji: wb.emoji, names: wb.names, cellStyles: wb.cellStyles })
+      const copy = await duplicateWorkbook(wb)
       notify.success('Copy saved', copy.name, { label: 'Open', onAction: () => nav(`/app/w/${copy.id}`) })
     } catch (e) { notify.warning('Could not save a copy', (e as Error).message) }
   }
@@ -366,6 +384,8 @@ export default function Editor() {
             <GlassDropdownMenuTrigger aria-label="More actions" className="h-10 w-10 !px-0"><ChevronDown className="size-4" /></GlassDropdownMenuTrigger>
             <GlassDropdownMenuContent>
               {narrow && <GlassDropdownMenuItem onSelect={() => nav(`/app/w/${wb.id}/form?sheet=${sheet.id}`)}><FormInput /> Form entry</GlassDropdownMenuItem>}
+              <GlassDropdownMenuItem onSelect={() => void addFromFile()}><FileUp /> Add records from a file</GlassDropdownMenuItem>
+              <GlassDropdownMenuItem disabled={!activeRow && !selected.size} onSelect={() => bill(selected.size ? [...selected] : [activeRow!.id])}><ReceiptText /> Make a bill (GST, UPI QR)</GlassDropdownMenuItem>
               <GlassDropdownMenuItem onSelect={() => nav(`/app/doctor?w=${wb.id}`)}><Stethoscope /> Check with Excel Doctor</GlassDropdownMenuItem>
               <GlassDropdownMenuItem onSelect={() => nav(`/app/analytics?w=${wb.id}`)}><Sparkles /> Analytics & insights</GlassDropdownMenuItem>
               <GlassDropdownMenuItem onSelect={() => nav(`/app/history?w=${wb.id}`)}><History /> Version history</GlassDropdownMenuItem>
@@ -424,6 +444,7 @@ export default function Editor() {
           {selected.size > 0 && (
             <div className="ml-auto flex flex-wrap items-center gap-1">
               <Checkbox theme={theme} size="sm" checked={rows.length > 0 && rows.every((r) => selected.has(r.id))} onChange={onToggleAll} label={`${selected.size} selected`} color="#790B13" />
+              <button className="btn-plain !h-8" onClick={() => bill([...selected])}><ReceiptText className="size-3.5" /> Make a bill</button>
               <button className="btn-plain !h-8" onClick={bulkSet}><Pencil className="size-3.5" /> Edit</button>
               <button className="btn-plain !h-8" onClick={verifySelected}><CheckCheck className="size-3.5" /> Mark checked</button>
               <button className="btn-plain !h-8" onClick={duplicateSelected}><Copy className="size-3.5" /> Duplicate</button>
@@ -435,8 +456,9 @@ export default function Editor() {
 
       {/* Ribbon + formula bar */}
       {view === 'grid' && ctx && (
-        <div className="hidden wide:block">
-          <Ribbon
+        <div>
+          {compact && <MobileBar ctx={ctx} wb={wb} canUndo={past.length > 0} canRedo={future.length > 0} undo={undo} redo={redo} ranging={ranging} setRanging={setRanging} onDeleteRows={() => void confirmDelete('rows')} full={fullTools} setFull={setFullTools} />}
+          {(!compact || fullTools) && <Ribbon
             wb={wb}
             ctx={ctx}
             canUndo={past.length > 0}
@@ -458,7 +480,7 @@ export default function Editor() {
             onMerge={doMerge}
             onPaste={() => { if (!ops.pasteInternal(ctx)) void navigator.clipboard?.readText().then((t) => t && active && onPaste(active, t.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((l) => l.split('\t')))).catch(() => notify.info('Press Ctrl+V to paste from other apps')) }}
             onValidation={() => activeCol && setPanel({ kind: 'column', colId: activeCol.id })}
-          />
+          />}
           <FormulaBar
             key={`${sheet.id}:${active?.r}:${active?.c}:${String(rawActive)}`}
             address={sel ? (sel.r1 === sel.r2 && sel.c1 === sel.c2 ? addr(sel.r1, sel.c1) : `${addr(sel.r1, sel.c1)}:${addr(sel.r2, sel.c2)}`) : ''}
@@ -470,7 +492,7 @@ export default function Editor() {
             onCommit={(t) => {
               if (!activeRow || !activeCol) return
               if (activeCol.type === 'formula') updateColumn(activeCol.id, { formula: t })
-              else if (!locked(activeRow.id, activeCol.id)) setCell(activeRow.id, activeCol.id, t === '' ? null : t.startsWith('=') ? t : activeCol.type === 'number' || activeCol.type === 'currency' ? (Number.isNaN(Number(t)) ? t : Number(t)) : t)
+              else if (!locked(activeRow.id, activeCol.id)) setCell(activeRow.id, activeCol.id, t === '' ? null : t.startsWith('=') ? t : activeCol.type === 'number' || activeCol.type === 'currency' ? typedNumber(t) ?? t : t)
             }}
             inputRef={formulaRef}
           />
@@ -500,7 +522,7 @@ export default function Editor() {
               wb={wb}
               active={active}
               extent={extent}
-              onSelect={(a, e) => { onSelect(a, e) }}
+              onSelect={(a, e) => { if (ranging && active && a) { setExtent(a); setRanging(false) } else onSelect(a, e) }}
               onEdit={(rid, cid, v) => { if (!locked(rid, cid)) onEdit(rid, cid, v) }}
               onPaste={onPaste}
               onClipboard={(kind, text) => {
@@ -524,7 +546,7 @@ export default function Editor() {
               highlight={highlight}
             />
           ) : (
-            <RecordCards sheet={sheet} rows={rows} onOpen={(rowId) => setPanel({ kind: 'record', rowId })} onNew={() => nav(`/app/w/${wb.id}/form?sheet=${sheet.id}`)} selected={selected} onToggleSelect={onToggleSelect} />
+            <RecordCards sheet={sheet} wb={wb} rows={rows} onOpen={(rowId) => setPanel({ kind: 'record', rowId })} onNew={() => nav(`/app/w/${wb.id}/form?sheet=${sheet.id}`)} selected={selected} onToggleSelect={onToggleSelect} />
           )}
         </div>
         {panel && (
@@ -548,6 +570,7 @@ export default function Editor() {
                   return { ...s, columns: cols }
                 }, 'Move column')}
                 onDelete={async () => {
+                  if (ops.blocked(sheet, sheet.rows.map((r) => r.id), [panelCol.id])) return
                   if (!(await confirm({ title: `Delete the column “${panelCol.name}”?`, message: 'Its values in every record will be removed. You can undo this.', confirmLabel: 'Delete Column' }))) return
                   updateSheet((s) => ({ ...s, columns: s.columns.filter((c) => c.id !== panelCol.id) }), 'Delete column')
                   setPanel(null)
@@ -555,10 +578,10 @@ export default function Editor() {
               />
             )}
             {panel.kind === 'photo' && panelRow && (
-              <PhotoManager workbookId={wb.id} rowId={panelRow.id} value={panelRow.cells[panel.colId] ?? null} onChange={(v) => setCell(panelRow.id, panel.colId, v)} />
+              <PhotoManager workbookId={wb.id} rowId={panelRow.id} value={panelRow.cells[panel.colId] ?? null} onChange={(v) => { if (!locked(panelRow.id, panel.colId)) setCell(panelRow.id, panel.colId, v) }} />
             )}
             {panel.kind === 'record' && panelRow && (
-              <RecordDetails sheetColumns={sheet.columns} row={panelRow} values={computed!.values[sheet.rows.indexOf(panelRow)] ?? []} onPhotos={(colId) => setPanel({ kind: 'photo', rowId: panelRow.id, colId })} onVerify={() => updateSheet((s) => ({ ...s, rows: s.rows.map((r) => (r.id === panelRow.id ? { ...r, unverified: [] } : r)) }), 'Confirm values')} onEdit={(colId, v) => setCell(panelRow.id, colId, v)} onDelete={() => { deleteRows([panelRow.id]); setPanel(null); notify.success('Record deleted', undefined, { label: 'Undo', onAction: undo }) }} />
+              <RecordDetails sheetColumns={sheet.columns} row={panelRow} values={computed!.values[sheet.rows.indexOf(panelRow)] ?? []} onPhotos={(colId) => setPanel({ kind: 'photo', rowId: panelRow.id, colId })} onVerify={() => updateSheet((s) => ({ ...s, rows: s.rows.map((r) => (r.id === panelRow.id ? { ...r, unverified: [] } : r)) }), 'Confirm values')} onEdit={(colId, v) => { if (!locked(panelRow.id, colId)) setCell(panelRow.id, colId, v) }} onBill={() => bill(billRows(sheet, [panelRow.id]).map((r) => r.id))} onDelete={() => { if (ops.blocked(sheet, [panelRow.id])) return; deleteRows([panelRow.id]); setPanel(null); notify.success('Record deleted', undefined, { label: 'Undo', onAction: undo }) }} />
             )}
           </aside>
         )}
@@ -619,6 +642,7 @@ export default function Editor() {
           </GlassDropdownMenu>
         </div>
       </div>
+      {rowsFile && <ImportRows file={rowsFile} target={sheet} close={() => setRowsFile(null)} />}
       <EditorAssistant wb={wb} sheetId={sheet.id} />
     </div>
   )
@@ -628,11 +652,12 @@ function exampleFor(cols: Column[]) {
   const names = cols.map((c) => c.name.toLowerCase())
   if (names.some((n) => n.includes('damage'))) return '5 teddy bears at 499, packaging damaged'
   if (names.some((n) => n.includes('student'))) return 'Asha, maths 78, science 81'
+  if (names.some((n) => /qty|quantity/.test(n)) && names.some((n) => /rate|price/.test(n))) return names.some((n) => n.includes('customer')) ? '3 notebooks at 45 for Ravi' : '3 notebooks at 45'
   if (names.some((n) => n.includes('amount'))) return 'Lunch with client 640 today'
   return '3 notebooks at 45'
 }
 
-function RecordDetails({ sheetColumns, row, values, onEdit, onPhotos, onVerify, onDelete }: { sheetColumns: Column[]; row: Row; values: unknown[]; onEdit: (colId: string, v: CellValue) => void; onPhotos: (colId: string) => void; onVerify: () => void; onDelete: () => void }) {
+function RecordDetails({ sheetColumns, row, values, onEdit, onPhotos, onVerify, onDelete, onBill }: { onBill: () => void; sheetColumns: Column[]; row: Row; values: unknown[]; onEdit: (colId: string, v: CellValue) => void; onPhotos: (colId: string) => void; onVerify: () => void; onDelete: () => void }) {
   const shield = useUI((s) => s.privacyShield)
   const source = { manual: 'Typed by hand', import: 'Imported from a file', ocr: 'Read from a photo (OCR)', voice: 'Spoken (voice)', command: 'From a sentence', barcode: 'Scanned barcode', remote: 'Sent from a paired phone' }[row.source ?? 'manual']
   return (
@@ -648,7 +673,7 @@ function RecordDetails({ sheetColumns, row, values, onEdit, onPhotos, onVerify, 
           {c.type === 'photo' ? (
             <button className="btn-plain w-full justify-start border border-line" onClick={() => onPhotos(c.id)}>Manage photos</button>
           ) : c.type === 'formula' ? (
-            <div className="rounded-xl bg-fg/5 px-3 py-2.5 tabular-nums">{formatValue(values[i] as never, undefined)}</div>
+            <div className="rounded-xl bg-fg/5 px-3 py-2.5 tabular-nums">{formatValue(values[i] as never, c)}</div>
           ) : c.type === 'select' ? (
             <select className="field" value={String(row.cells[c.id] ?? '')} onChange={(e) => onEdit(c.id, e.target.value || null)}>
               <option value="">—</option>
@@ -659,13 +684,14 @@ function RecordDetails({ sheetColumns, row, values, onEdit, onPhotos, onVerify, 
           ) : (
             <input className="field" type={c.type === 'date' ? 'date' : 'text'} inputMode={c.type === 'number' || c.type === 'currency' ? 'decimal' : undefined} defaultValue={row.cells[c.id] === null || row.cells[c.id] === undefined ? '' : String(row.cells[c.id])} onBlur={(e) => {
               const t = e.target.value
-              const v = t === '' ? null : (c.type === 'number' || c.type === 'currency') && !Number.isNaN(Number(t)) ? Number(t) : t
+              const v = t === '' ? null : (c.type === 'number' || c.type === 'currency') ? typedNumber(t) ?? t : t
               if (v !== (row.cells[c.id] ?? null)) onEdit(c.id, v)
             }} />
           )}
         </label>
       ))}
-      <div className="flex gap-2 pt-2">
+      <div className="flex flex-wrap gap-2 pt-2">
+        <button className="btn-plain border border-line" onClick={onBill}><ReceiptText className="size-4" /> Make a bill</button>
         {row.unverified?.length ? <button className="btn-plain flex-1 justify-center bg-primary !text-primary-ink" onClick={onVerify}><CheckCheck className="size-4" /> Everything is correct</button> : null}
         <button className="btn-plain text-danger" onClick={onDelete}><Trash2 className="size-4" /> Delete</button>
       </div>

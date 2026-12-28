@@ -11,7 +11,7 @@ import { GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordi
 import { db } from '@/database/db'
 import { runRecipe, STEP_LABEL } from '@/services/workflows'
 import type { ExportProfile, Recipe, RecipeStep } from '@/types'
-import { Empty, PageHeader, Pill } from '@/components/shared/ui'
+import { Empty, PageHeader, Pill, Section } from '@/components/shared/ui'
 import { prompt } from '@/components/shared/Prompt'
 import { confirm } from '@/components/shared/Confirm'
 import { notify } from '@/components/shared/notify'
@@ -56,7 +56,7 @@ function Recipes() {
   }
   if (!recipes.length) return <Empty icon={<Workflow />} title="No recipes yet">Start from the Library, or use Teach Once to save the steps you just did.</Empty>
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="space-y-8">
       <div className="space-y-3">
         {recipes.map((r) => {
           const wb = workbooks.find((w) => w.id === r.workbookId)
@@ -64,7 +64,7 @@ function Recipes() {
             <article key={r.id} className="panel p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="font-display text-[17px] font-semibold">{r.name}</h3>
+                  <h2 className="font-display text-[17px] font-semibold tracking-[-0.01em]">{r.name}</h2>
                   <p className="text-[13px] text-muted">{r.steps.length} steps · {wb ? wb.name : 'no workbook chosen'}{r.lastRunAt ? ` · last run ${timeAgo(r.lastRunAt)}` : ''}</p>
                 </div>
                 <div className="flex gap-2">
@@ -73,25 +73,24 @@ function Recipes() {
                 </div>
               </div>
               {editing === r.id ? <RecipeEditor recipe={r} /> : (
-                <ol className="mt-3 flex flex-wrap gap-1.5 text-[12.5px]">{r.steps.map((s, i) => <li key={i} className="rounded-full bg-fg/6 px-2.5 py-1">{i + 1}. {STEP_LABEL[s.type]}</li>)}</ol>
+                <ol className="mt-3 flex flex-wrap gap-1.5 text-[12px]">{r.steps.map((s, i) => <li key={i} className="rounded-full bg-fg/6 px-2.5 py-1">{i + 1}. {STEP_LABEL[s.type]}</li>)}</ol>
               )}
               {log[r.id]?.length ? <ul className="mt-3 space-y-1 rounded-xl bg-fg/4 p-3 font-mono text-[12px]">{log[r.id].map((l, i) => <li key={i}>› {l}</li>)}</ul> : null}
             </article>
           )
         })}
       </div>
-      <aside>
-        <h2 className="mb-3 flex items-center gap-2 font-semibold"><History className="size-4" /> Run history</h2>
-        <ul className="panel divide-y divide-line text-[13.5px]">
-          {runs.length === 0 && <li className="p-4 text-muted">No runs yet.</li>}
+      <Section className="!mb-0" title={<span className="flex items-center gap-2"><History aria-hidden className="size-[18px]" /> Run history</span>}>
+        <ul className="panel divide-y divide-line text-[14px]">
+          {runs.length === 0 && <li className="px-5 py-4 text-muted">No runs yet.</li>}
           {runs.map((x) => (
-            <li key={x.id} className="p-3">
+            <li key={x.id} className="px-5 py-3">
               <div className="flex items-center justify-between gap-2"><span className="truncate font-medium">{recipes.find((r) => r.id === x.recipeId)?.name ?? 'Deleted recipe'}</span><Pill tone={x.ok ? 'good' : 'bad'}>{x.ok ? 'OK' : 'Stopped'}</Pill></div>
               <p className="text-[12px] text-faint">{timeAgo(x.at)} · {x.log.length} steps logged</p>
             </li>
           ))}
         </ul>
-      </aside>
+      </Section>
     </div>
   )
 }
@@ -148,7 +147,7 @@ function RecipeEditor({ recipe }: { recipe: Recipe }) {
       </DndContext>
       <div className="flex flex-wrap gap-1.5">
         {(Object.keys(STEP_LABEL) as RecipeStep['type'][]).map((t) => (
-          <button key={t} className="rounded-full border border-line px-3 py-1.5 text-[12.5px] hover:bg-fg/5" onClick={() => save({ steps: [...recipe.steps, t === 'sort' ? { type: 'sort', columnId: '', dir: 'asc' } : t === 'filter-today' ? { type: 'filter-today', columnId: '' } : ({ type: t } as RecipeStep)] })}>
+          <button key={t} className="rounded-full border border-line px-3 py-1.5 text-[12px] hover:bg-fg/5" onClick={() => save({ steps: [...recipe.steps, t === 'sort' ? { type: 'sort', columnId: '', dir: 'asc' } : t === 'filter-today' ? { type: 'filter-today', columnId: '' } : ({ type: t } as RecipeStep)] })}>
             <Plus className="mr-1 inline size-3" />{STEP_LABEL[t]}
           </button>
         ))}

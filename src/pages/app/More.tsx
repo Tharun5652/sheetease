@@ -8,9 +8,9 @@ export default function More() {
   return (
     <div>
       <PageHeader title={t('nav.more')} />
-      {NAV_GROUPS.map((g, i) => (
-        <section key={i} className="mb-6">
-          {g.label && <p className="eyebrow mb-2">{g.label}</p>}
+      {NAV_GROUPS.map((g) => (
+        <section key={g.id} className="mb-6">
+          <h2 className="eyebrow mb-2">{t('navGroup.' + g.id)}</h2>
           <div className="panel divide-y divide-line overflow-hidden">
             {g.items.filter((x) => x.to !== '/app').map((x) => (
               <NavLink key={x.to} to={x.to} className="flex h-14 items-center gap-4 px-4 text-[16px] active:bg-fg/5">

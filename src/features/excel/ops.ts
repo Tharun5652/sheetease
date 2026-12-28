@@ -2,19 +2,31 @@
 // Each one is a single undoable change through the editor store.
 import type { CellStyle, CellValue, ChartSpec, Column, Row, Sheet, Workbook } from '@/types'
 import { useEditor } from '@/store/editor'
-import { newColumn, newRow, newSheet } from '@/database/repo'
+import { newColumn, newRow } from '@/database/repo'
 import { computeSheet, formatValue, isFormula, type FValue } from '@/engines/formula'
 import {
   applyBorders, applyStyle, clearFormats, deleteCellsShiftUp, deleteColumnsKeepingRefs, deleteRowsKeepingRefs, fillSeries, insertCellsShiftDown,
   insertColumns, insertRows, merge, shiftFormula, styleKey, textWidth, transposeClip, unmerge, type Area, type Clip, type ClipCell, type PasteMode,
 } from '@/engines/sheetformat'
 import { colWidth, type CellPos, type Sel } from './Grid'
+import { notify } from '@/components/shared/notify'
 import { uid } from '@/utils/id'
 import type { BorderSide } from '@/types'
 
 export interface Ctx { sheet: Sheet; rows: Row[]; sel: Sel | null; active: CellPos | null }
 
 const store = () => useEditor.getState()
+
+/** Protected sheets: true (with a message) when any of these cells is locked, so nothing should change. */
+export function blocked(sheet: Sheet, rowIds: string[], colIds: string[] = sheet.columns.map((c) => c.id)): boolean {
+  if (!sheet.protection?.on) return false
+  if (rowIds.length && rowIds.every((r) => colIds.every((c) => sheet.styles?.[styleKey(r, c)]?.locked === false))) return false
+  notify.info(rowIds.length * colIds.length > 1 ? 'These cells are protected' : 'This cell is protected', 'Unprotect the sheet in Review → Protect sheet to change it.')
+  return true
+}
+const blockedArea = (ctx: Ctx, a: Area | null) => !!a && blocked(ctx.sheet, a.rowIds, a.colIds)
+const blockedFormat = (ctx: Ctx, a: Area | null) => !ctx.sheet.protection?.allowFormat && blockedArea(ctx, a)
+const allRows = (ctx: Ctx) => ctx.sheet.rows.map((r) => r.id)
 
 export function areaOf(ctx: Ctx, wholeColumns = false): Area | null {
   if (!ctx.sel) return null
@@ -33,7 +45,7 @@ export function styleAtActive(ctx: Ctx): CellStyle {
 
 export function format(ctx: Ctx, patch: CellStyle | ((p: CellStyle) => CellStyle), label = 'Format cells') {
   const a = areaOf(ctx)
-  if (!a) return
+  if (!a || blockedFormat(ctx, a)) return
   // Formatting a whole column also formats its heading.
   store().updateSheet((s) => applyStyle(s, a, patch, selIsWholeColumns(ctx)), label)
 }
@@ -45,17 +57,17 @@ export function toggle(ctx: Ctx, key: 'bold' | 'italic' | 'underline' | 'strike'
 
 export function borders(ctx: Ctx, where: Parameters<typeof applyBorders>[2], side: BorderSide) {
   const a = areaOf(ctx)
-  if (a) store().updateSheet((s) => applyBorders(s, a, where, side), 'Borders')
+  if (a && !blockedFormat(ctx, a)) store().updateSheet((s) => applyBorders(s, a, where, side), 'Borders')
 }
 
 export function clearFmt(ctx: Ctx) {
   const a = areaOf(ctx)
-  if (a) store().updateSheet((s) => clearFormats(s, a, selIsWholeColumns(ctx)), 'Clear formats')
+  if (a && !blockedFormat(ctx, a)) store().updateSheet((s) => clearFormats(s, a, selIsWholeColumns(ctx)), 'Clear formats')
 }
 
 export function clearContents(ctx: Ctx) {
   const a = areaOf(ctx)
-  if (!a) return
+  if (!a || blockedArea(ctx, a)) return
   const cols = new Set(a.colIds.filter((id) => { const c = ctx.sheet.columns.find((x) => x.id === id); return c && c.type !== 'formula' }))
   const rows = new Set(a.rowIds)
   store().updateSheet((s) => ({ ...s, rows: s.rows.map((r) => (rows.has(r.id) ? { ...r, cells: Object.fromEntries(Object.entries(r.cells).map(([k, v]) => [k, cols.has(k) ? null : v])), updatedAt: Date.now() } : r)) }), 'Clear contents')
@@ -63,11 +75,11 @@ export function clearContents(ctx: Ctx) {
 
 export function doMerge(ctx: Ctx, center: boolean) {
   const a = areaOf(ctx)
-  if (a) store().updateSheet((s) => merge(s, a, center), center ? 'Merge and centre' : 'Merge cells')
+  if (a && !blockedArea(ctx, a)) store().updateSheet((s) => merge(s, a, center), center ? 'Merge and centre' : 'Merge cells')
 }
 export function doUnmerge(ctx: Ctx) {
   const a = areaOf(ctx)
-  if (a) store().updateSheet((s) => unmerge(s, a), 'Unmerge cells')
+  if (a && !blockedArea(ctx, a)) store().updateSheet((s) => unmerge(s, a), 'Unmerge cells')
 }
 
 /** Change the decimals shown, starting from the cell's current format. */
@@ -78,6 +90,9 @@ export function decimals(ctx: Ctx, delta: 1 | -1) {
   const next = cur.replace(/0(\.0*)?(?=[^"]*(?:"[^"]*"[^"]*)*$)/, n ? `0.${'0'.repeat(n)}` : '0')
   format(ctx, { numFmt: next }, 'Decimal places')
 }
+
+/** A new record holding these cells. */
+export const rowWith = (cells: Row['cells']) => newRow(cells)
 
 // ---------------- rows, columns and cells ----------------
 
@@ -97,7 +112,7 @@ export function insertRowsAt(ctx: Ctx, where: 'above' | 'below') {
 
 export function deleteSelectedRows(ctx: Ctx) {
   const a = areaOf(ctx)
-  if (!a) return 0
+  if (!a || blocked(ctx.sheet, a.rowIds)) return 0
   store().apply((wb) => deleteRowsKeepingRefs(wb, ctx.sheet.id, a.rowIds), 'Delete rows')
   return a.rowIds.length
 }
@@ -114,19 +129,19 @@ export function insertColumnsAt(ctx: Ctx, where: 'left' | 'right') {
 
 export function deleteSelectedColumns(ctx: Ctx) {
   const a = areaOf(ctx)
-  if (!a || a.colIds.length >= ctx.sheet.columns.length) return 0
+  if (!a || a.colIds.length >= ctx.sheet.columns.length || blocked(ctx.sheet, allRows(ctx), a.colIds)) return 0
   store().apply((wb) => deleteColumnsKeepingRefs(wb, ctx.sheet.id, a.colIds), 'Delete columns')
   return a.colIds.length
 }
 
 export function insertCells(ctx: Ctx) {
   const a = areaOf(ctx)
-  if (!a || !ctx.sel) return
+  if (!a || !ctx.sel || blocked(ctx.sheet, allRows(ctx), a.colIds)) return
   store().updateSheet((s) => insertCellsShiftDown(s, sheetIndex(ctx, ctx.sel!.r1), a.colIds, a.rowIds.length, () => newRow()), 'Insert cells')
 }
 export function deleteCells(ctx: Ctx) {
   const a = areaOf(ctx)
-  if (!a || !ctx.sel) return
+  if (!a || !ctx.sel || blocked(ctx.sheet, allRows(ctx), a.colIds)) return
   store().updateSheet((s) => deleteCellsShiftUp(s, sheetIndex(ctx, ctx.sel!.r1), a.colIds, a.rowIds.length), 'Delete cells')
 }
 
@@ -222,6 +237,7 @@ export const hasClip = () => !!clip
 export function copy(ctx: Ctx, cut = false, wb?: Workbook): string | null {
   const a = areaOf(ctx)
   if (!a || !ctx.sel) return null
+  if (cut && blockedArea(ctx, a)) return null
   const { values } = computeSheet(ctx.sheet, wb)
   const idx = new Map(ctx.sheet.rows.map((r, i) => [r.id, i]))
   const cells: ClipCell[][] = a.rowIds.map((rid) => {
@@ -243,6 +259,7 @@ export function pasteInternal(ctx: Ctx, mode: PasteMode = 'all', systemText?: st
   const grid = mode === 'transpose' ? transposeClip(c0.cells) : c0.cells
   const vals = mode === 'transpose' ? c0.values[0]?.map((_, j) => c0.values.map((r) => r[j])) ?? [] : c0.values
   const start = ctx.active
+  if (blocked(ctx.sheet, ctx.rows.slice(start.r, start.r + grid.length).map((r) => r.id), ctx.sheet.columns.slice(start.c, start.c + (grid[0]?.length ?? 1)).map((c) => c.id))) return true
   store().updateSheet((s) => {
     let rows = [...s.rows]
     const order = ctx.rows.map((r) => r.id)
@@ -289,6 +306,7 @@ export function pasteInternal(ctx: Ctx, mode: PasteMode = 'all', systemText?: st
 /** Fill from a selection into the cells next to it, continuing patterns. */
 export function fill(ctx: Ctx, from: Sel, to: Sel) {
   const { sheet, rows } = ctx
+  if (blocked(sheet, rows.slice(to.r1, to.r2 + 1).map((r) => r.id), sheet.columns.slice(to.c1, to.c2 + 1).map((c) => c.id))) return
   store().updateSheet((s) => {
     const next = [...s.rows]
     const styles = { ...(s.styles ?? {}) }
@@ -438,50 +456,7 @@ export function addChart(sheet: Sheet, spec: Omit<ChartSpec, 'id' | 'createdAt'>
   void sheet
 }
 
-export interface PivotSpec { rowColId: string; colColId?: string; valueColId?: string; agg: 'sum' | 'count' | 'average' | 'min' | 'max' }
-
-/** Build a pivot table as a new sheet (its values, plus a total row and column). */
-export function buildPivot(sheet: Sheet, spec: PivotSpec, wb?: Workbook): Sheet {
-  const { values } = computeSheet(sheet, wb)
-  const ci = (id?: string) => (id ? sheet.columns.findIndex((c) => c.id === id) : -1)
-  const rI = ci(spec.rowColId), cI = ci(spec.colColId), vI = ci(spec.valueColId)
-  const label = (v: FValue) => (v === null || v === '' ? '(blank)' : String(v))
-  const rowKeys: string[] = [], colKeys: string[] = []
-  const cells = new Map<string, number[]>()
-  values.forEach((r) => {
-    const rk = label(r[rI]); const ck = cI >= 0 ? label(r[cI]) : 'Total'
-    if (!rowKeys.includes(rk)) rowKeys.push(rk)
-    if (!colKeys.includes(ck)) colKeys.push(ck)
-    const v = vI >= 0 ? r[vI] : 1
-    const list = cells.get(`${rk}\u0001${ck}`) ?? []
-    if (spec.agg === 'count' ? v !== null && v !== '' : typeof v === 'number') list.push(typeof v === 'number' ? v : 1)
-    cells.set(`${rk}\u0001${ck}`, list)
-  })
-  rowKeys.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-  colKeys.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-  const agg = (l: number[]): number | null => {
-    if (!l.length) return spec.agg === 'count' || spec.agg === 'sum' ? 0 : null
-    if (spec.agg === 'count') return l.length
-    if (spec.agg === 'sum') return Number(l.reduce((s, x) => s + x, 0).toPrecision(15))
-    if (spec.agg === 'average') return Number((l.reduce((s, x) => s + x, 0) / l.length).toPrecision(15))
-    if (spec.agg === 'min') return Math.min(...l)
-    return Math.max(...l)
-  }
-  const first = newColumn(sheet.columns[rI]?.name ?? 'Row', 'text')
-  const valueCols = colKeys.map((k) => newColumn(cI >= 0 ? k : `${spec.agg === 'count' ? 'Count' : spec.agg[0].toUpperCase() + spec.agg.slice(1)} of ${sheet.columns[vI]?.name ?? 'records'}`, 'number', { total: true }))
-  const totalCol = cI >= 0 ? newColumn('Grand total', 'number', { total: true }) : null
-  const rowsOut = rowKeys.map((rk) => {
-    const r = newRow({ [first.id]: rk })
-    const all: number[] = []
-    colKeys.forEach((ck, j) => { const l = cells.get(`${rk}\u0001${ck}`) ?? []; all.push(...l); r.cells[valueCols[j].id] = agg(l) })
-    if (totalCol) r.cells[totalCol.id] = agg(all)
-    return r
-  })
-  const out = newSheet(`Pivot of ${sheet.name}`.slice(0, 31), [first, ...valueCols, ...(totalCol ? [totalCol] : [])], rowsOut)
-  out.showTotals = spec.agg === 'sum' || spec.agg === 'count'
-  out.styles = Object.fromEntries(out.columns.map((c) => [`h|${c.id}`, { bold: true, fill: '#790B13', color: '#FFF0DC' } as CellStyle]))
-  return out
-}
+export { buildPivot, type PivotSpec } from '@/engines/pivot'
 
 /** Differences between two workbooks, sheet by sheet and cell by cell (by position). */
 export function compareWorkbooks(a: Workbook, b: Workbook, limit = 300) {

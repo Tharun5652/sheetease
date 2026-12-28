@@ -5,9 +5,10 @@
 // Studio; those are merged in at runtime. All text here was written for SheetEase.
 import { ERROR_HELP, FUNCTION_INFO } from '@/engines/functionInfo'
 import { ACTIONS, SCREENS } from './actions'
-import { Bm25 } from './search'
+import { EXCEL_HOWTO } from './knowledgeExcel'
+import { Bm25, tokens } from './search'
 
-export const KB_VERSION = '4.0.0-kb.1'
+export const KB_VERSION = '4.1.0-kb.1'
 export type KbCategory = 'excel' | 'formula' | 'error' | 'app' | 'ribbon' | 'action' | 'custom'
 export interface KbEntry { id: string; title: string; category: KbCategory; body: string; keywords?: string; source: string }
 
@@ -38,7 +39,7 @@ const EXCEL: KbEntry[] = [
   excel('statistics', 'Statistical functions', 'AVERAGE, MEDIAN and MODE describe the centre of data; STDEV and VAR its spread; COUNTIF, SUMIF and AVERAGEIF work on matching records.', 'average median mode stdev'),
   excel('errors', 'Formula errors', 'Errors start with #: #DIV/0! (division by zero), #N/A (not found), #REF! (missing reference), #VALUE! (wrong type), #NAME? (unknown name), #NUM! (bad number), #SPILL! (blocked spill), #CIRC! (circular). IFERROR(formula, alternative) replaces any error.', 'iferror error'),
   excel('print', 'Print and page setup', 'Page setup controls paper size (A4, A3, A5, Letter, Legal), orientation, margins (Normal 0.75", Narrow 0.5", Wide 1"), scaling, print titles, gridlines, headers and footers and page breaks. SheetEase applies the same settings to PDF and Excel exports.', 'margins paper landscape portrait'),
-  excel('gst', 'GST calculations', 'GST on an amount is amount × rate. Common Indian GST rates are 5%, 12%, 18% and 28%. Within a state it is split equally into CGST and SGST; between states it is IGST. Total with GST = amount × (1 + rate).', 'tax cgst sgst igst'),
+  excel('gst', 'GST calculations', 'GST on an amount is amount × rate. Since 22 September 2025 the main Indian GST rates are 5% and 18%, with 40% for some luxury and sin goods; older records may use 12% or 28%. Within a state it is split equally into CGST and SGST; between states it is IGST. Total with GST = amount × (1 + rate).', 'tax cgst sgst igst'),
   excel('attendance', 'Attendance sheets', 'An attendance sheet has one record per person per day (or one column per day). COUNTIF counts presents; percentage = presents ÷ working days.', 'present absent'),
   excel('inventory', 'Inventory and stock', 'Stock on hand = opening stock + received − sold − damaged. A low-stock alert highlights items below a reorder level with conditional formatting.', 'stock reorder'),
   excel('compatibility', 'Excel compatibility', 'SheetEase exports .xlsx files that open in Microsoft Excel, LibreOffice and Google Sheets, with formulas, formats, merges, conditional formatting, page setup, named ranges and charts. Features Excel files cannot hold are listed before export.', 'xlsx export import'),
@@ -46,18 +47,20 @@ const EXCEL: KbEntry[] = [
 ]
 
 const APP: KbEntry[] = [
-  app('home', 'Home', 'Home shows recent workbooks, quick actions (new workbook, import Excel, scan, templates) and reminders such as backups and drafts.'),
+  app('home', 'Home', 'Home shows recent workbooks, quick actions (new workbook, import Excel, scan, templates) and reminders: low stock, overdue and coming due dates, backups and drafts.'),
   app('workspace', 'Workspace', 'Workspace groups your workbooks, forms and recent activity in one place.'),
   app('files', 'Files', 'Files lists every workbook on this device: open, rename, duplicate, pin, move to the bin, restore, or export as Excel, CSV or PDF. Guests can keep two active projects; registered users have no limit.'),
   app('editor', 'Spreadsheet editor', 'The editor is a full spreadsheet grid with a formula bar and an eight-tab ribbon (File, Home, Insert, Page Layout, Formulas, Data, Review, View). Every change saves automatically and can be undone.', 'grid ribbon'),
   app('forms', 'Forms', 'Forms turn any sheet into a simple data-entry form, with validation, choices, photos and barcodes. Records go straight into the sheet.'),
-  app('templates', 'Templates', 'Templates start a ready-made workbook: damaged stock, inventory, sales, expenses, attendance, marks, site visit and orders, plus community templates.'),
+  app('templates', 'Templates', 'Templates start a ready-made workbook: damaged stock, inventory, sales, expenses, attendance, marks, site visit, orders, GST bill items, khata (credit book), salary and monthly budget, plus community templates.'),
+  app('bills', 'Bills and GST invoices', 'To make a bill or GST invoice, tick one or more records and choose Make a bill (also in the editor menu and on each record). SheetEase works out CGST and SGST or IGST, adds a UPI QR code for the amount due, numbers the bill and saves or shares a PDF. GST is added only when your GSTIN is filled in.', 'invoice bill gst upi qr receipt whatsapp share'),
+  app('import-rows', 'Add records from a file', 'To add records from a CSV or Excel file to a sheet you already have, open the editor menu and choose Add records from a file. SheetEase matches the columns, converts dates and numbers, and leaves out records that are already there.', 'import append merge csv'),
   app('inbox', 'Universal Inbox', 'The Universal Inbox collects photos, PDFs, shared files and phone-remote entries in one queue so you can sort them into the right workbook.'),
   app('assistant', 'AI Assistant', 'The AI Assistant understands requests in English, Kannada, Hindi and mixed language, proposes a validated action with a preview, and applies it only when you confirm. It runs on this device; calculations always use the formula engine.'),
   app('capture', 'Smart Capture', 'Smart Capture reads receipts, invoices, labels and printed tables from photos or PDFs with on-device OCR, shows the confidence of each value, and lets you correct it before adding to a sheet.', 'ocr scan photo receipt'),
   app('automations', 'Automations (Teach Once, Work Forever)', 'Automations record steps you do once (import, clean, calculate, export) and replay them as a recipe. Recipes can be dry-run before they change anything.', 'workflow recipe'),
   app('doctor', 'Excel Doctor', 'Excel Doctor scans a sheet for errors, numbers stored as text, duplicates, blanks, inconsistent spellings and broken formulas, and fixes them with a preview.', 'check problems'),
-  app('analytics', 'Analytics', 'Analytics builds charts and insights from a sheet: totals, trends, top items and outliers.'),
+  app('analytics', 'Analytics', 'Analytics builds charts and insights from a sheet: totals, averages, counts, trends by day, week, month or year, any period, top items and outliers.'),
   app('devices', 'Devices and Phone Remote', 'Phone as Excel Remote pairs a phone with a computer through a short code, so you can scan barcodes or take photos on the phone and they arrive in the open workbook.'),
   app('history', 'History (Excel Time Machine)', 'History keeps versions of each workbook. Open a version to compare it or restore it. The assistant saves a version before every change it makes.', 'version time machine restore'),
   app('backups', 'Backups', 'Backups export everything on this device to one file and restore it later or on another device. Guardian reminds you when a backup is due.'),
@@ -88,7 +91,7 @@ export function builtInKnowledge(): KbEntry[] {
   const errs = Object.entries(ERROR_HELP).map(([code, text]): KbEntry => ({ id: 'err.' + code, title: code + ' error', category: 'error', body: text, keywords: 'error ' + code, source: 'SheetEase error help' }))
   const acts = ACTIONS.map((a): KbEntry => ({ id: 'action.' + a.id, title: a.title, category: 'action', body: a.description, keywords: a.keywords.join(' '), source: 'SheetEase action registry' }))
   const screens = Object.entries(SCREENS).map(([k, s]): KbEntry => ({ id: 'screen.' + k, title: s.title, category: 'app', body: `${s.title} is at ${s.path}.`, keywords: s.words.join(' '), source: 'SheetEase navigation' }))
-  return [...EXCEL, ...APP, ...RIBBON, ...fns, ...errs, ...acts, ...screens]
+  return [...EXCEL, ...EXCEL_HOWTO.map((h) => excel('how.' + h.id, h.title, h.body, h.keywords)), ...APP, ...RIBBON, ...fns, ...errs, ...acts, ...screens]
 }
 
 let custom: KbEntry[] = []
@@ -102,4 +105,40 @@ export function searchKnowledge(query: string, limit = 4): (KbEntry & { score: n
     index = { bm: new Bm25(all.map((e) => ({ id: e.id, text: `${e.title} ${e.body}`, boost: `${e.title} ${e.keywords ?? ''}` }))), byId: new Map(all.map((e) => [e.id, e])) }
   }
   return index.bm.search(query, limit).map((h) => ({ ...index!.byId.get(h.id)!, score: h.score }))
+}
+
+const ASKING = new Set(['what', 'how', 'when', 'where', 'who', 'why', 'which', 'tell', 'explain', 'about', 'our', 'your', 'we', 'are', 'does', 'did', 'should', 'much', 'many', 'give', 'use', 'there', 'has', 'have', 'will',
+  // Words about the open sheet: "what is the total" is about the data, not about a policy with "total" in it.
+  'total', 'sum', 'average', 'highest', 'lowest', 'count', 'sheet', 'column', 'row', 'excel'].map((w) => tokens(w, true)[0]))
+const askedWords = (q: string) => [...new Set(tokens(q))].filter((w) => !ASKING.has(w))
+/**
+ * The entry that answers a question in the owner's own words ("what is our return policy"), or nothing.
+ * Half of the question's words must be in it, and one in its title or keywords; without that, nearly all
+ * must be in the text. So an unrelated question is not answered with whatever happens to be closest.
+ */
+export function bestAnswer<T extends Pick<KbEntry, 'title' | 'body' | 'keywords'>>(entries: T[], question: string): T | undefined {
+  const asked = askedWords(question)
+  if (!asked.length) return undefined
+  return entries.map((e) => {
+    const top = new Set(tokens(`${e.title} ${e.keywords ?? ''}`)), all = new Set([...top, ...tokens(e.body)])
+    return { e, share: asked.filter((w) => all.has(w)).length / asked.length, top: asked.filter((w) => top.has(w)).length }
+  }).filter((x) => (x.top > 0 && x.share >= 0.5) || (asked.length >= 2 && x.share >= 0.75)).sort((a, b) => b.share - a.share || b.top - a.top)[0]?.e
+}
+export const customAnswer = (question: string): KbEntry | undefined => (custom.length ? bestAnswer(custom, question) : undefined)
+
+/** The part of a long text that answers the question, in whole sentences. Short texts come back as they are. */
+export function excerpt(body: string, question: string, max = 600): string {
+  if (body.length <= max) return body
+  const asked = new Set(askedWords(question))
+  // Transcripts often have no full stops, so very long "sentences" are cut at a word.
+  const parts = body.split(/(?<=[.!?।])\s+|\n+/).flatMap((s) => s.match(/.{1,220}(?:\s|$)/g) ?? [s]).map((s) => s.trim()).filter(Boolean)
+  const score = parts.map((s) => new Set(tokens(s).filter((w) => asked.has(w))).size)
+  let best = { at: 0, to: 1, n: -1 }
+  for (let i = 0; i < parts.length; i++) {
+    let len = 0, n = 0, j = i
+    while (j < parts.length && len + parts[j].length + 1 <= max) { len += parts[j].length + 1; n += score[j] - (j - i) * 0.01; j++ }
+    // Start at a sentence that matters, not at whatever happens to come before it.
+    if (n + (score[i] ? 0.5 : 0) > best.n) best = { at: i, to: Math.max(j, i + 1), n: n + (score[i] ? 0.5 : 0) }
+  }
+  return `${best.at > 0 ? '… ' : ''}${parts.slice(best.at, best.to).join(' ')}${best.to < parts.length ? ' …' : ''}`
 }

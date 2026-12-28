@@ -169,6 +169,33 @@ aiAdmin.post('/fetch-url', async (c) => {
   return c.json(r)
 })
 
+/** Name and channel of a YouTube video, from YouTube's public oEmbed address. The words are pasted by the admin. */
+aiAdmin.post('/video-info', async (c) => {
+  const body = await c.req.json().catch(() => null) as { id?: string } | null
+  const id = String(body?.id ?? '')
+  if (!/^[\w-]{11}$/.test(id)) return c.json({ error: 'That is not a YouTube video link.' }, 400)
+  const url = `https://www.youtube.com/watch?v=${id}`
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(6000) })
+    if (!r.ok) return c.json({ error: r.status === 404 || r.status === 400 ? 'YouTube has no video at that link.' : 'This video is private or does not allow sharing its details.' }, 400)
+    const v = await r.json() as { title?: string; author_name?: string }
+    return c.json({ url, title: String(v.title ?? '').slice(0, 150), author: String(v.author_name ?? '').slice(0, 100) })
+  } catch { return c.json({ error: 'YouTube could not be reached. You can still type the title yourself.' }, 502) }
+})
+/** Marks every piece of one source ready, except those a check has flagged: they need a person to read them first. */
+aiAdmin.post('/sources/:id/ready', async (c) => {
+  const id = c.req.param('id'), d = db(c.env)
+  const src = await d.select({ id: s.aiSource.id }).from(s.aiSource).where(eq(s.aiSource.id, id)).get()
+  if (!src) return c.json({ error: 'Not found' }, 404)
+  // Read again: the new text takes the place of what was live from the same source, so old and new don't both answer.
+  const fresh = await d.select({ id: s.aiKnowledge.id }).from(s.aiKnowledge).where(and(eq(s.aiKnowledge.sourceId, id), eq(s.aiKnowledge.status, 'draft'), sql`${s.aiKnowledge.flags} is null`)).limit(1)
+  if (fresh.length) await d.update(s.aiKnowledge).set({ status: 'archived', updatedAt: new Date() }).where(and(eq(s.aiKnowledge.sourceId, id), eq(s.aiKnowledge.status, 'published')))
+  const ready = await d.update(s.aiKnowledge).set({ status: 'published', updatedAt: new Date(), updatedBy: c.get('user')!.email })
+    .where(and(eq(s.aiKnowledge.sourceId, id), eq(s.aiKnowledge.status, 'draft'), sql`${s.aiKnowledge.flags} is null`)).returning({ id: s.aiKnowledge.id })
+  await audit(c, 'ai.source.ready', id, { pieces: ready.length })
+  return c.json({ ok: true, ready: ready.length })
+})
+
 // ── Dataset ──────────────────────────────────────────────────────────────────
 aiAdmin.get('/examples', async (c) => {
   const status = c.req.query('status')

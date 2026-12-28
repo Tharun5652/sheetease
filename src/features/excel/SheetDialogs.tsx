@@ -68,7 +68,7 @@ export function SheetDialogs(p: DialogProps) {
       {k === 'nlformula' && <NlFormulaDialog {...p} />}
       {k === 'formulabuilder' && (
         <Shell open close={p.close} title="Formula Builder" description="Pick what you want in words. SheetEase writes the formula and shows the result for the first record.">
-          <FormulaBuilder sheet={p.ctx.sheet} onUse={(f) => { p.onUseFormula(f); p.close() }} />
+          <FormulaBuilder sheet={p.ctx.sheet} wb={p.wb} onUse={(f) => { p.onUseFormula(f); p.close() }} />
         </Shell>
       )}
     </>

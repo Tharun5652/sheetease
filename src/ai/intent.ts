@@ -1,12 +1,13 @@
 // Intent engine: request → validated plan. Layer 1 (rules) and Layer 2 (retrieval) of the
 // SheetEase Intelligence Engine. It never runs anything: it only proposes one registered action
 // with checked parameters, or asks a short question when something important is missing.
+import { isRowNumber } from '@/engines/formula'
 import type { Column, Sheet } from '@/types'
 import { FUNCTION_INFO } from '@/engines/functionInfo'
 import { levenshtein } from '@/engines/doctor'
-import { ACTIONS, SCREENS, actionById, type ActionDef, type ParamDef } from './actions'
+import { ACTIONS, CHANGES_WORKBOOK, SCREENS, actionById, type ActionDef, type ParamDef } from './actions'
 import { canonicalWords, latinLexicon, detectLanguage, normalise, type Lang } from './lexicon'
-import { searchKnowledge, type KbEntry } from './knowledge'
+import { customAnswer, searchKnowledge, type KbEntry } from './knowledge'
 import { Bm25 } from './search'
 
 export interface WorkbookInfo { id: string; name: string; createdAt: number; updatedAt: number }
@@ -45,6 +46,8 @@ const RULES: Rule[] = [
   ['set_orientation', (s) => has(s, /\b(landscape|portrait)\b/), 'mentions orientation'],
   ['set_paper', (s) => has(s, /\b(a3|a4|a5|letter|legal)\b/) && has(s, /\b(paper|size|page|use|set|print)\b/), 'mentions a paper size'],
   ['create_chart', (s) => has(s, /\b(chart|graph|plot|pie|doughnut|donut)\b/), 'mentions a chart'],
+  ['summarise', (s) => (has(s, /\b(summary|summari[sz]e|pivot|breakdown|break ?up)\b/) || has(s, /\w[ -]wise\b/)) && !has(s, /\b(rename|name|called|named|delete|remove)\b/), 'asks for a summary'],
+  ['rank_column', (s) => has(s, /\b(rank|ranking|ranks)\b/) && !has(s, /\b(top|first|sort|formula|function)\b/), 'asks for a rank'],
   ['remove_duplicates', (s) => has(s, /\bduplicate|\brepeat(s|ed)?\b/) && has(s, /\b(remove|delete|drop|dedupe|only one)\b/), 'remove duplicates'],
   ['find_duplicates', (s) => has(s, /\bduplicate/) || has(s, /\brepeated\b|\brepeats\b/), 'mentions duplicates'],
   ['delete_blank_rows', (s) => has(s, /\b(blank|empty)\b/) && has(s, /\brows?\b/) && has(s, /\b(delete|remove|clean)\b/), 'remove blank rows'],
@@ -83,7 +86,7 @@ const OTHERS = /\b(all|every|other|everyone's|everybody's)\s+(the\s+)?(users?|ac
 /** Spreadsheet nouns whose misspellings still count as being about spreadsheets ("shet", "colum"). */
 const STRUCTURAL = 'sheet sheets column columns rows cell cells data file files workbook spreadsheet excel formula chart graph margin margins page paper header heading duplicate duplicates highlight format currency percentage settings templates backup backups guardian landscape portrait attendance expenses inventory spaces offline wapas'.split(' ')
 /** Words that show a request is about spreadsheets or SheetEase. A request with none of them is out of scope. */
-const DOMAIN = new Set(('sheet sheets column columns row rows cell cells data file files workbook workbooks excel spreadsheet report reports register tracker list ledger invoice bill chart graph plot pie bar formula formulas function total sum average mean highest lowest sort arrange gst tax margin margins page paper print printing landscape portrait duplicate duplicates highlight colour color format currency percent percentage date header heading freeze bold undo repeat template templates setting settings backup backups capture photo scan doctor history guardian translator automation automations analytics devices inbox forms form home dashboard error errors value values amount quantity price rate marks attendance sales expenses inventory orders stock blank empty clean entries entry records record lite offline privacy mode files a4 a3 a5 legal letter narrow wide inch inches first largest smallest ascending descending above below greater less show open create make add delete remove insert rename monthly yesterday last recent previous count machine remote inbox recipe community beta privacy offline undo revert restore oops trim spaces space extra again same repeat wapas tidy grade grades gradebook student students class school shop store customer customers spending budget revenue selling attendance assignment').split(' '))
+const DOMAIN = new Set(('csv xlsx pdf pdfs macro macros vba shortcut shortcuts dropdown discount profit emi khata upi zero sheet sheets column columns row rows cell cells data file files workbook workbooks excel spreadsheet report reports register tracker list ledger invoice bill chart graph plot pie bar formula formulas function total sum average mean highest lowest sort arrange gst tax margin margins page paper print printing landscape portrait duplicate duplicates highlight colour color format currency percent percentage date header heading freeze bold undo repeat template templates setting settings backup backups capture photo scan doctor history guardian translator automation automations analytics devices inbox forms form home dashboard error errors value values amount quantity price rate marks attendance sales expenses inventory orders stock blank empty clean entries entry records record lite offline privacy mode files a4 a3 a5 legal letter narrow wide inch inches first largest smallest ascending descending above below greater less show open create make add delete remove insert rename monthly yesterday last recent previous count machine remote inbox recipe community beta privacy offline undo revert restore oops trim spaces space extra again same repeat wapas tidy grade grades gradebook student students class school shop store customer customers spending budget revenue selling attendance assignment').split(' '))
 const SMALL_TALK = /^\s*(hi|hello|hey|namaste|namaskara|thanks|thank you|thank u|ok|okay|good morning|good night|bye|dhanyavaad|dhanyavada)\s*[.!]?\s*$/i
 
 const VOCAB_EXTRA = 'delete remove duplicate duplicates repeated highest lowest largest smallest descending ascending currency percentage percent attendance sales rename chart graph highlight yesterday recent settings templates files assignment invoice worksheet sheet column columns average insert called empty blank format total calculate above below greater less than margins margin landscape portrait paper legal letter another rows row report orders expenses inventory marks monthly explain error formula sort arrange show open make create find clean undo repeat freeze bold header heading number date apply last previous file workbook products product items item value values amount quantity count sum colour color descending narrow wide inch inches split preview template doctor backup backups capture translator automations analytics devices history guardian' +
@@ -135,6 +138,9 @@ function shared(a: string, b: string) { const m = new Map<string, number>(); for
 const FILLER = /^(please|pls|plz|kindly|can you|could you|will you|bro|guru|swalpa|zara|bhai|boss|sir|madam|hey|ok)\s+/i
 const stripFillers = (t: string) => { let x = t.trim(), prev = ''; while (prev !== x) { prev = x; x = x.replace(FILLER, '') } return x }
 
+const HOW_TO = /^\s*(how (to|do|does|can|is|are)|why|what('s| is| are| does)|difference between|explain|teach me|tell me (how|about))\b/i
+const isQuestion = (t: string) => /\?\s*$|\b(what|how|why|when|which|where|who|explain|difference|meaning|tell me|teach|learn|kya|kaise|kyu|kyun|enu|hege|yake|yaavaga|elli)\b|(क्या|कैसे|क्यों|ಏನು|ಹೇಗೆ|ಯಾಕೆ)/i.test(t)
+
 export function understand(text: string, ctx: IntentContext = {}): Plan {
   const lang = detectLanguage(text)
   const protect = [...(ctx.sheet?.columns.map((c) => c.name) ?? []), ...(ctx.workbooks?.map((w) => w.name) ?? [])]
@@ -145,8 +151,12 @@ export function understand(text: string, ctx: IntentContext = {}): Plan {
   // Checked on the text before spelling correction, so "tall" is not read as "total".
   const words = plain.toLowerCase().split(/[^a-z0-9#%\p{sc=Knda}\p{sc=Deva}]+/u).filter(Boolean)
   const near = (w: string) => w.length >= 4 && STRUCTURAL.some((d) => Math.abs(d.length - w.length) <= 1 && osa(w, d) <= 1)
-  const inDomain = words.some((w) => DOMAIN.has(w) || w.startsWith('#') || /\d/.test(w) || near(w)) || (ctx.sheet?.columns ?? []).some((c) => new RegExp(`(^|[^a-z])${c.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(plain.toLowerCase())) ||
+  const mentionsColumn = (ctx.sheet?.columns ?? []).some((c) => new RegExp(`(^|[^a-z])${c.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(plain.toLowerCase()))
+  const inDomain = mentionsColumn || words.some((w) => DOMAIN.has(w) || w.startsWith('#') || /\d/.test(w) || near(w)) ||
     Object.keys(FUNCTION_INFO).some((f) => new RegExp(`\\b${f.replace('.', '\\.')}\\b`, f.length >= 5 ? 'i' : '').test(text)) || Object.values(SCREENS).some((sc) => sc.words.some((w) => words.includes(w)))
+  // What the owner taught it comes first: it may be about their own shop, not about spreadsheets.
+  const taught = blocked || mentionsColumn || !isQuestion(text) ? undefined : customAnswer(n) ?? customAnswer(text)
+  if (taught) return { action: actionById('explain_feature')!, params: { topic: taught.title, entry: taught.id }, lang, normalised: n, confidence: 0.9, missing: [], alternatives: [], knowledge: [taught], because: ['answered from what this app was taught'] }
   if (blocked || !inDomain || OUT_OF_SCOPE.test(s) || OUT_OF_SCOPE.test(text) || SMALL_TALK.test(text)) {
     return { action: null, params: {}, lang, normalised: n, confidence: 0, missing: [], alternatives: [], knowledge: [], because: [blocked ? 'blocked: the assistant only has spreadsheet actions on your own files' : 'not a spreadsheet request'] }
   }
@@ -160,7 +170,13 @@ export function understand(text: string, ctx: IntentContext = {}): Plan {
   const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1])
   const knowledge = searchKnowledge(n, 3)
   if (!ranked.length || ranked[0][1] < 1.2) {
+    // A spreadsheet question that is not a request to do something still gets the best explanation.
+    if (isQuestion(text) && knowledge[0]?.score > 6) return { action: actionById('explain_feature')!, params: { topic: n }, lang, normalised: n, confidence: 0.6, missing: [], alternatives: [], knowledge, because: ['a question about spreadsheets'] }
     return { action: null, params: {}, lang, normalised: n, confidence: 0, missing: [], alternatives: ranked.slice(0, 2).map(([id]) => id), knowledge, because: [] }
+  }
+  // "How does GST work" and "how to keep the zero" ask for an explanation. Changing the sheet instead would be a surprise.
+  if (HOW_TO.test(text) && CHANGES_WORKBOOK.has(ranked[0][0]) && !mentionsColumn && knowledge[0]?.score > 6) {
+    return { action: actionById('explain_feature')!, params: { topic: n }, lang, normalised: n, confidence: 0.7, missing: [], alternatives: [ranked[0][0]], knowledge, because: ['asks how something works, so nothing is changed'] }
   }
   const [bestId, best] = ranked[0]
   const action = actionById(bestId)!
@@ -227,7 +243,7 @@ function columnsMentioned(n: string, cols: Column[], selected?: string): Column[
 }
 
 const mainAmount = (cols: Column[]) =>
-  cols.find((c) => c.type === 'formula' && /total|amount/i.test(c.name)) ?? cols.find((c) => c.type === 'currency' && /total|amount/i.test(c.name)) ?? cols.find((c) => c.type === 'currency') ?? cols.find((c) => c.type === 'number' || c.type === 'formula')
+  cols.find((c) => c.type === 'formula' && /total|amount/i.test(c.name)) ?? cols.find((c) => c.type === 'currency' && /total|amount/i.test(c.name)) ?? cols.find((c) => c.type === 'currency') ?? cols.find((c) => c.type === 'number' || (c.type === 'formula' && !isRowNumber(c)))
 
 /** The amount GST is charged on: the taxable value or amount, never a GST or percentage column. */
 function gstBase(cols: Column[]) {
@@ -312,6 +328,17 @@ function extractParams(a: ActionDef, raw: string, n: string, ctx: IntentContext)
       p.column = named.find((c) => ['number', 'currency', 'formula'].includes(c.type))?.id ?? mainAmount(cols)?.id
       break
     }
+    case 'summarise': {
+      // "Amount by Customer", "Customer wise": the grouping column is after "by" or before "wise".
+      const isNum = (c: Column) => (['number', 'currency', 'formula'].includes(c.type) && !isRowNumber(c))
+      const after = /\b(?:by|per|each|every|for each)\s+(.+)$/i.exec(n)?.[1] ?? /^(.*?)[ -]wise\b/i.exec(n)?.[1] ?? ''
+      const by = mentioned.filter((c) => !isNum(c)).find((c) => after.toLowerCase().includes(c.name.toLowerCase())) ?? mentioned.find((c) => !isNum(c)) ?? cols.find((c) => c.type === 'select')
+      p.label = by?.id
+      p.agg = /\b(average|mean)\b/i.test(n) ? 'average' : /\b(count|how many|number of)\b/i.test(n) ? 'count' : /\b(highest|max|maximum)\b/i.test(n) ? 'max' : /\b(lowest|min|minimum)\b/i.test(n) ? 'min' : 'sum'
+      p.column = p.agg === 'count' ? undefined : (mentioned.find((c) => isNum(c) && c.id !== by?.id) ?? mainAmount(cols))?.id
+      break
+    }
+    case 'rank_column': p.column = (mentioned.find((c) => ['number', 'currency', 'formula'].includes(c.type) && !isRowNumber(c)) ?? mainAmount(cols))?.id; break
     case 'apply_gst': {
       const m = /(\d+(?:\.\d+)?)\s*(%|percent|per cent)/i.exec(n) ?? /\bgst\D{0,12}(\d+(?:\.\d+)?)/i.exec(n) ?? /(\d+(?:\.\d+)?)\D{0,6}\bgst\b/i.exec(n)
       p.rate = m ? Number(m[1]) : 18

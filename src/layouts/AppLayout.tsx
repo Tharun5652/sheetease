@@ -1,7 +1,7 @@
-import { Bell, ChevronsLeft, ChevronsRight, Cloud, FilePlus2, Home, LayoutGrid, Menu as MenuIcon, Plus, Search, Shield, Sparkles, Upload, Camera, LayoutTemplate, MessageSquareText, X, ClipboardList, FileBarChart } from 'lucide-react'
+import { Bell, ChevronDown, ChevronsLeft, ChevronsRight, Cloud, FilePlus2, Home, LayoutGrid, Menu as MenuIcon, Plus, Search, Shield, Sparkles, Upload, Camera, LayoutTemplate, MessageSquareText, X, ClipboardList, FileBarChart } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useOutlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { GlassButton } from '@/components/liquid-glass'
@@ -12,7 +12,7 @@ import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { db, storageEstimate } from '@/database/db'
 import { useUI } from '@/store/ui'
 import { cn, formatBytes, timeAgo } from '@/utils/id'
-import { NAV_GROUPS } from './nav'
+import { NAV_GROUPS, type NavItem } from './nav'
 import { GUEST_LIMIT_EVENT, useAccount } from '@/services/account'
 import { setConsent, startTelemetry, telemetryState } from '@/services/telemetry'
 import { confirm } from '@/components/shared/Confirm'
@@ -35,9 +35,13 @@ function useStorage() {
   return s
 }
 
+/** The sidebar's one quiet button style: folding headings and the collapse control. */
+const QUIET = 'press h-9 rounded-xl px-3 text-muted hover:bg-fg/5 hover:text-fg'
+
 function Sidebar() {
   const { t } = useTranslation()
   const collapsed = useUI((s) => s.sidebarCollapsed)
+  const navClosed = useUI((s) => s.navClosed)
   const set = useUI((s) => s.set)
   const lastBackupAt = useUI((s) => s.lastBackupAt)
   const storage = useStorage()
@@ -51,45 +55,61 @@ function Sidebar() {
       <div className={cn('flex h-16 items-center px-4', collapsed ? 'justify-center' : 'justify-between')}>
         <NavLink to="/app" aria-label="SheetEase home">{collapsed ? <LogoMark size={32} /> : <Wordmark />}</NavLink>
         {!collapsed && (
-          <button className="btn-plain !h-8 !px-2 text-faint" aria-label="Collapse sidebar" onClick={() => set({ sidebarCollapsed: true })}>
+          <button className={cn(QUIET, 'grid place-items-center')} aria-label="Collapse sidebar" onClick={() => set({ sidebarCollapsed: true })}>
             <ChevronsLeft className="size-4" />
           </button>
         )}
       </div>
       <nav className="scrollbar-thin flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
-        {NAV_GROUPS.map((g, gi) => (
-          <div key={gi} className="mb-3">
-            {g.label && !collapsed ? <p className="eyebrow px-3 pt-3 pb-1.5 !text-[10px] !text-faint">{g.label}</p> : gi ? <div className="mx-3 my-2 h-px bg-line" /> : null}
-            {g.items.filter((item) => !item.adminOnly || isAdmin).map((item) => {
-              const active = item.end ? loc.pathname === item.to : loc.pathname.startsWith(item.to)
+        {NAV_GROUPS.map((g, gi) => {
+          // Folded groups keep the current page's link, so people always see where they are.
+          // The narrow icon rail has no headings to unfold with, so it shows every link.
+          const open = collapsed || !navClosed.includes(g.id)
+          const isActive = (item: NavItem) => (item.end ? loc.pathname === item.to : loc.pathname.startsWith(item.to))
+          return (
+          <div key={g.id} className="mb-2">
+            {collapsed ? (gi ? <div className="mx-3 my-2 h-px bg-line" /> : null) : (
+              <button type="button" aria-expanded={open} aria-controls={'nav-' + g.id} onClick={() => set({ navClosed: open ? [...navClosed, g.id] : navClosed.filter((id) => id !== g.id) })} className={cn(QUIET, 'flex w-full items-center justify-between gap-2 text-left')}>
+                <span className="eyebrow truncate !tracking-[0.08em] !text-inherit">{t('navGroup.' + g.id)}</span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {!open && g.items.some((i) => i.key === 'inbox') && inboxCount ? <span className="rounded-full bg-primary px-1.5 text-[12px] font-semibold text-primary-ink">{inboxCount}</span> : null}
+                  <ChevronDown aria-hidden className={cn('size-4 transition-transform duration-200', !open && '-rotate-90')} />
+                </span>
+              </button>
+            )}
+            <div id={'nav-' + g.id}>
+            {g.items.filter((item) => (!item.adminOnly || isAdmin) && (open || isActive(item))).map((item) => {
+              const active = isActive(item)
               return (
                 <NavLink key={item.to} to={item.to} end={item.end} title={collapsed ? t('nav.' + item.key) : undefined} className={cn('press relative flex h-10 items-center gap-3 rounded-xl px-3 text-[14px] font-medium', active ? 'text-primary' : 'text-muted hover:bg-fg/5 hover:text-fg', collapsed && 'justify-center px-0')}>
                   {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-xl bg-primary/10" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
                   <item.icon className="relative size-[18px] shrink-0" strokeWidth={active ? 2.2 : 1.8} />
                   {!collapsed && <span className="relative truncate">{t('nav.' + item.key)}</span>}
-                  {!collapsed && item.key === 'inbox' && inboxCount ? <span className="relative ml-auto rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-ink">{inboxCount}</span> : null}
+                  {!collapsed && item.key === 'inbox' && inboxCount ? <span className="relative ml-auto rounded-full bg-primary px-1.5 text-[12px] font-semibold text-primary-ink">{inboxCount}</span> : null}
                 </NavLink>
               )
             })}
+            </div>
           </div>
-        ))}
+          )
+        })}
       </nav>
-      <div className={cn('border-t border-line p-3 text-[12px]', collapsed && 'flex flex-col items-center gap-2')}>
+      <div className={cn('border-t border-line p-4 text-[12px]', collapsed && 'flex flex-col items-center gap-2')}>
         {collapsed ? (
-          <button className="btn-plain !h-8 !px-2 text-faint" aria-label="Expand sidebar" onClick={() => set({ sidebarCollapsed: false })}>
+          <button className={cn(QUIET, 'grid place-items-center')} aria-label="Expand sidebar" onClick={() => set({ sidebarCollapsed: false })}>
             <ChevronsRight className="size-4" />
           </button>
         ) : (
-          <div className="space-y-2.5 px-1">
+          <div className="flex flex-col gap-4">
             {account.hasBackend && (
-              <NavLink to="/app/account" className="press -mx-1 flex items-center gap-2 rounded-xl px-1 py-1 hover:bg-fg/5">
+              <NavLink to="/app/account" className="press -mx-1 flex items-center gap-3 rounded-xl px-1 hover:bg-fg/5">
                 {account.user?.image ? <img src={account.user.image} alt="" className="size-7 rounded-full object-cover" referrerPolicy="no-referrer" /> : <span className="grid size-7 place-items-center rounded-full bg-primary text-[12px] font-bold text-primary-ink">{account.user ? account.user.name.slice(0, 1).toUpperCase() : 'G'}</span>}
                 <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium text-fg">{account.user ? account.user.name : 'Guest'}</span><span className="block truncate text-faint">{account.user ? (isAdmin ? 'Super Admin' : 'Free account') : 'Sign in — it’s free'}</span></span>
               </NavLink>
             )}
             <div>
-              <div className="mb-1 flex justify-between text-muted"><span>On-device storage</span><span className="tabular-nums">{formatBytes(storage.usage)}</span></div>
-              <div className="h-1 overflow-hidden rounded-full bg-fg/8"><div className="h-full rounded-full bg-accent" style={{ width: `${storage.quota ? Math.max(2, (storage.usage / storage.quota) * 100) : 2}%` }} /></div>
+              <div className="mb-2 flex justify-between text-muted"><span>On-device storage</span><span className="tabular-nums">{formatBytes(storage.usage)}</span></div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-fg/8"><div className="h-full rounded-full bg-accent" style={{ width: `${storage.quota ? Math.max(2, (storage.usage / storage.quota) * 100) : 2}%` }} /></div>
             </div>
             <NavLink to="/app/backups" className={cn('flex items-center gap-2', backupOld ? 'text-warning' : 'text-success')}>
               <Cloud className="size-3.5" />
@@ -132,7 +152,8 @@ function QuickCreateMenu({ size = 'lg' }: { size?: 'md' | 'lg' }) {
   const nav = useNavigate()
   return (
     <GlassDropdownMenu>
-      <GlassDropdownMenuTrigger className={cn(size === 'lg' ? 'h-12 px-5 text-[15px]' : 'h-10 px-4 text-sm', 'bg-[#790B13] text-[#FFF0DC]')}>
+      {/* data-glass-fill: the kit paints the glass in the button's own background, as GlassButton's tinted material does. */}
+      <GlassDropdownMenuTrigger data-glass-fill="" className={cn('!border-0 !bg-[#790B13] !px-5 !text-[#FFF0DC]', size === 'lg' && '!h-12')}>
         <Plus className="size-[18px]" />
         New
       </GlassDropdownMenuTrigger>
@@ -182,6 +203,8 @@ function MobileHeader({ onSearch, editor }: { onSearch: () => void; editor: bool
 function MobileNav({ onCreate, createOpen }: { onCreate: () => void; createOpen: boolean }) {
   const { t } = useTranslation()
   const loc = useLocation()
+  // "/app/" is Home too.
+  const path = loc.pathname.replace(/\/+$/, '')
   const nav = useNavigate()
   const items = [
     { key: 'home', to: '/app', icon: <Home />, match: (p: string) => p === '/app' },
@@ -190,20 +213,20 @@ function MobileNav({ onCreate, createOpen }: { onCreate: () => void; createOpen:
     { key: 'ai', to: '/app/assistant', icon: <Sparkles />, match: (p: string) => p.startsWith('/app/assistant') },
     { key: 'more', to: '/app/more', icon: <MenuIcon />, match: (p: string) => !['/app', '/app/files', '/app/assistant'].includes(p) && !p.startsWith('/app/w/') && !p.startsWith('/app/files') },
   ]
-  const activeIndex = items.findIndex((it) => it.match(loc.pathname))
+  const activeIndex = items.findIndex((it) => it.match(path))
   return (
     <nav aria-label="Main" className={cn('no-print fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(10px,var(--safe-bottom))] wide:hidden', loc.pathname.startsWith('/app/w/') && 'short:hidden')}>
-      <div className="nav-glass relative grid w-full max-w-[440px] grid-cols-5 rounded-[26px] p-1.5">
+      <div className="nav-glass relative grid w-full max-w-[440px] grid-cols-5 rounded-3xl p-1.5">
         {/* The selected-tab bead glides between tabs (a spring-like curve; still with reduced motion). */}
         {activeIndex >= 0 && (
           <span
             aria-hidden
-            className="nav-bead pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-[20px] motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.34,1.4,0.64,1)]"
+            className="nav-bead pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-2xl motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.34,1.4,0.64,1)]"
             style={{ width: 'calc((100% - 12px) / 5)', transform: `translateX(${activeIndex * 100}%)` }}
           />
         )}
         {items.map((it) => {
-          const active = it.match(loc.pathname)
+          const active = it.match(path)
           const create = it.key === 'create'
           return (
             <button
@@ -215,7 +238,7 @@ function MobileNav({ onCreate, createOpen }: { onCreate: () => void; createOpen:
               aria-haspopup={create ? 'menu' : undefined}
               onClick={() => (create ? onCreate() : nav(it.to))}
               className={cn(
-                'press relative z-10 flex h-[52px] min-w-0 flex-col items-center justify-center gap-[3px] rounded-[20px] text-[10.5px] leading-none font-semibold tracking-[0.01em] transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-[#A83B43]',
+                'press relative z-10 flex h-[52px] min-w-0 flex-col items-center justify-center gap-[3px] rounded-2xl text-[10.5px] leading-none font-semibold tracking-[0.01em] transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-[#A83B43]',
                 active ? 'text-[#790B13] dark:text-[#FFD9DC]' : 'text-[#28090C]/70 dark:text-[#FFF0DC]/75',
               )}
             >
@@ -325,6 +348,9 @@ export default function AppLayout() {
     return () => clearTimeout(t)
   }, [hasBackend, onboarded])
   const editor = loc.pathname.startsWith('/app/w/')
+  // The page itself, not <Outlet/>: while a page fades out, <Outlet/> already shows the next one, so
+  // every page was opened twice and a link to one record lost the record on the way.
+  const outlet = useOutlet()
   return (
     // overflow-x: clip only trims paint: each Liquid Glass control draws its refraction on a
     // canvas a little larger than itself, and near the screen edge that halo widened the page
@@ -344,14 +370,15 @@ export default function AppLayout() {
             className={cn('min-w-0 flex-1', editor ? '' : 'mx-auto w-full max-w-[1280px] px-4 pt-6 pb-[calc(108px+var(--safe-bottom))] wide:px-8 wide:pt-8 wide:pb-12')}
           >
             {!editor && <AnnouncementBar />}
-            <Outlet />
+            {outlet}
           </motion.main>
         </AnimatePresence>
       </div>
       <MobileNav onCreate={() => setCreate((v) => !v)} createOpen={create} />
       <MobileSearch open={search} onClose={() => setSearch(false)} />
       <CreateSheet open={create} onClose={() => setCreate(false)} />
-      {askConsent && <ConsentCard onDone={async (ok) => { setAskConsent(false); await setConsent(ok) }} />}
+      {/* Only on Home: anywhere else it would cover the buttons of what the person is doing. */}
+      {askConsent && /^\/app\/?$/.test(loc.pathname) && <ConsentCard onDone={async (ok) => { setAskConsent(false); await setConsent(ok) }} />}
       <PublishTemplateHost />
       <SyncDialogHost />
     </div>
@@ -360,12 +387,12 @@ export default function AppLayout() {
 
 function ConsentCard({ onDone }: { onDone: (ok: boolean) => void }) {
   return (
-    <aside role="region" aria-label="Usage statistics" className="panel fixed right-4 bottom-24 z-40 max-w-sm p-4 shadow-lift wide:bottom-6">
+    <aside role="region" aria-label="Usage statistics" className="panel fixed right-4 bottom-24 z-40 max-w-sm p-4 max-sm:left-4 shadow-lift wide:bottom-6">
       <p className="text-[14px] font-semibold">Help make SheetEase better?</p>
       <p className="mt-1 text-[13px] text-muted">Share anonymous usage counts, like how many Excel files were exported today. Never file names, records, photos or anything you type. Change this any time in Account.</p>
       <div className="mt-3 flex gap-2">
-        <button className="btn-plain bg-primary !text-primary-ink" onClick={() => onDone(true)}>Share counts</button>
-        <button className="btn-plain border border-line" onClick={() => onDone(false)}>No thanks</button>
+        <GlassButton material="tinted" className="bg-[#790B13] text-[#FFF0DC]" onClick={() => onDone(true)}>Share counts</GlassButton>
+        <GlassButton onClick={() => onDone(false)}>No thanks</GlassButton>
       </div>
     </aside>
   )

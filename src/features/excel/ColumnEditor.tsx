@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Column, FieldType, Sheet } from '@/types'
 import { Switch } from '@/components/shared/Controls'
 import { GlassSelect } from '@/components/shared/Select'
+import { useEditor } from '@/store/editor'
 import { FormulaBuilder } from './FormulaBuilder'
 import { resolvedTheme, useUI } from '@/store/ui'
 
@@ -48,7 +49,7 @@ export function ColumnEditor({ sheet, col, onChange, onDelete, onMove }: { sheet
             <input className="field font-mono !text-[13px]" value={col.formula ?? ''} placeholder="=[Quantity]*[Price]" onChange={(e) => onChange({ formula: e.target.value })} />
           </label>
           <button type="button" className="btn-plain text-accent" onClick={() => setBuilder(!builder)}>{builder ? 'Hide' : 'Open'} Visual Formula Builder</button>
-          {builder && <FormulaBuilder sheet={sheet} initial={col.formula} onUse={(f) => { onChange({ formula: f }); setBuilder(false) }} />}
+          {builder && <FormulaBuilder sheet={sheet} wb={useEditor.getState().wb ?? undefined} initial={col.formula} onUse={(f) => { onChange({ formula: f }); setBuilder(false) }} />}
         </div>
       )}
       {(col.type === 'number' || col.type === 'currency') && (

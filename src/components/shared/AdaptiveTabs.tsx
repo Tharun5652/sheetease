@@ -100,7 +100,7 @@ function TabGrid<T extends string>({ options, value, onValueChange, cols, ...res
       role="radiogroup"
       aria-label={rest['aria-label']}
       data-testid="tab-grid"
-      className="grid gap-1.5 rounded-[22px] bg-black/[0.05] p-1.5 dark:bg-white/[0.08]"
+      className="grid gap-1.5 rounded-2xl bg-black/[0.05] p-1.5 dark:bg-white/[0.08]"
       style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
     >
       {options.map((o, i) => {
@@ -117,7 +117,7 @@ function TabGrid<T extends string>({ options, value, onValueChange, cols, ...res
             onClick={() => onValueChange(o.value)}
             onKeyDown={(e) => move(e, i)}
             className={cn(
-              'press flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-center text-[12.5px] leading-[1.15] font-semibold transition-[background-color,color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-[#A83B43] [&_svg]:size-4 [&_svg]:shrink-0',
+              'press flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-center text-[12px] leading-[1.15] font-semibold transition-[background-color,color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-[#A83B43] [&_svg]:size-4 [&_svg]:shrink-0',
               selected
                 ? 'bg-white text-[#28090C] shadow-[0_1px_2px_rgba(40,9,12,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] dark:bg-neutral-700 dark:text-white'
                 : 'text-neutral-600 hover:bg-white/50 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-white/10 dark:hover:text-white',

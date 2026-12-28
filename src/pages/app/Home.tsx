@@ -1,11 +1,12 @@
-import { AlertTriangle, ArrowRight, Bot, Camera, CheckCircle2, ClipboardList, FilePlus2, FileSpreadsheet, Inbox, LayoutTemplate, Pin, Sparkles, Stethoscope, Upload, Workflow } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Bot, CalendarClock, Camera, CheckCircle2, ClipboardList, FilePlus2, FileSpreadsheet, Inbox, LayoutTemplate, PackageOpen, Pin, Sparkles, Stethoscope, Upload, Workflow } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { GlassCard } from '@/components/liquid-glass'
 import { db } from '@/database/db'
 import { TEMPLATES } from '@/engines/templates'
+import { alertsFor, alertText } from '@/engines/alerts'
 import { diagnose } from '@/engines/doctor'
 import { Pill, Section, Stat, Skeleton } from '@/components/shared/ui'
 import { quickCreate } from '@/layouts/quickCreate'
@@ -31,9 +32,11 @@ export default function Home() {
     if (!workbooks) return null
     const records = workbooks.reduce((n, w) => n + w.sheets.reduce((m, s) => m + s.rows.length, 0), 0)
     const unverified = workbooks.reduce((n, w) => n + w.sheets.reduce((m, s) => m + s.rows.filter((r) => r.unverified?.length).length, 0), 0)
-    const problems = workbooks.slice(0, 12).map((w) => ({ w, n: w.sheets.reduce((m, s) => m + diagnose(s).filter((i) => i.severity === 'error').length, 0) })).filter((x) => x.n > 0)
+    const problems = workbooks.slice(0, 12).map((w) => ({ w, n: w.sheets.reduce((m, s) => m + diagnose(s, w).filter((i) => i.severity === 'error').length, 0) })).filter((x) => x.n > 0)
+    const alerts = workbooks.slice(0, 12).flatMap((w) => w.sheets.flatMap((s) => alertsFor(s, w).map((a) => ({ w, a }))))
+      .sort((x, y) => ['overdue', 'stock', 'soon'].indexOf(x.a.kind) - ['overdue', 'stock', 'soon'].indexOf(y.a.kind))
     const usedTemplates = [...new Set(workbooks.map((w) => w.templateId).filter(Boolean))].map((id) => TEMPLATES.find((t) => t.id === id)).filter(Boolean).slice(0, 4)
-    return { records, unverified, problems, usedTemplates }
+    return { records, unverified, problems, alerts, usedTemplates }
   }, [workbooks])
 
   const pinned = workbooks?.filter((w) => w.pinned) ?? []
@@ -64,7 +67,8 @@ export default function Home() {
               Continue “{lastOpen.name}” <ArrowRight className="size-4" />
             </Link>
           )}
-          <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <MakeBox />
+          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
             {actions.map((a, i) => (
               <GlassCard key={a.label} className="rise-in" style={{ animationDelay: `${80 + i * 50}ms` }}>
                 <button onClick={a.onClick} className="press flex w-full flex-col items-start gap-3 p-4 text-left text-[#FFF0DC] md:p-5">
@@ -132,12 +136,13 @@ export default function Home() {
         <aside>
           <Section title={t('home.pending')}>
             <ul className="panel divide-y divide-line overflow-hidden">
+              {stats?.alerts.slice(0, 5).map(({ w, a }) => <PendingItem key={`${a.sheetId}:${a.kind}:${a.column}`} to={`/app/w/${w.id}?sheet=${a.sheetId}&row=${a.rowId}`} icon={a.kind === 'stock' ? <PackageOpen /> : <CalendarClock />} tone={a.kind === 'overdue' ? 'bad' : 'warn'} title={alertText(a)} sub={`${a.names.join(', ')}${a.count > a.names.length ? ` and ${a.count - a.names.length} more` : ''} · ${w.name}`} />)}
               {stats && stats.unverified > 0 && <PendingItem to="/app/files" icon={<AlertTriangle />} tone="warn" title={`${stats.unverified} record${stats.unverified > 1 ? 's' : ''} to confirm`} sub="Read from photos, voice or sentences" />}
               {inboxNew > 0 && <PendingItem to="/app/inbox" icon={<Inbox />} tone="brand" title={`${inboxNew} item${inboxNew > 1 ? 's' : ''} in your inbox`} sub="Files, photos and notes to sort" />}
               {drafts.length > 0 && <PendingItem to="/app/forms" icon={<ClipboardList />} tone="brand" title={`${drafts.length} unfinished draft${drafts.length > 1 ? 's' : ''}`} sub="Saved automatically" />}
               {stats?.problems.map(({ w, n }) => <PendingItem key={w.id} to={`/app/doctor?w=${w.id}`} icon={<Stethoscope />} tone="bad" title={`${n} problem${n > 1 ? 's' : ''} in “${w.name}”`} sub="Excel Doctor can help" />)}
               {backupOld && <PendingItem to="/app/backups" icon={<AlertTriangle />} tone="warn" title={ui.lastBackupAt ? 'Backup is over a week old' : 'You haven’t made a backup yet'} sub="Your data lives only on this device" />}
-              {stats && !stats.unverified && !inboxNew && !drafts.length && !stats.problems.length && !backupOld && <PendingItem to="/app" icon={<CheckCircle2 />} tone="good" title="All caught up" sub="Nothing is waiting for you" />}
+              {stats && !stats.alerts.length && !stats.unverified && !inboxNew && !drafts.length && !stats.problems.length && !backupOld && <PendingItem to="/app" icon={<CheckCircle2 />} tone="good" title="All caught up" sub="Nothing is waiting for you" />}
             </ul>
           </Section>
           <Section title={t('home.suggestions')}>
@@ -182,5 +187,21 @@ function Suggestion({ icon, text, to }: { icon: React.ReactNode; text: string; t
       <span className="mt-0.5 text-accent [&_svg]:size-[18px]">{icon}</span>
       <span className="text-muted">{text}</span>
     </Link>
+  )
+}
+
+/** Say what you need straight from Home: opens the sheet maker with the design already made. */
+function MakeBox() {
+  const nav = useNavigate()
+  const [text, setText] = useState('')
+  const go = (t: string) => nav(`/app/assistant?tab=create${t.trim() ? `&ask=${encodeURIComponent(t.trim())}` : ''}`)
+  return (
+    <form className="mt-5 max-w-2xl" onSubmit={(e) => { e.preventDefault(); go(text) }}>
+      <label className="mb-1.5 block text-[14px] font-medium" htmlFor="make">Tell the AI what sheet you need</label>
+      <div className="flex items-center gap-2 rounded-2xl bg-[#FFF0DC] p-1.5 pl-4 text-[#28090C] focus-within:ring-2 focus-within:ring-[#D4B58C]">
+        <input id="make" data-testid="home-make" className="h-11 min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-[#28090C]/60" value={text} onChange={(e) => setText(e.target.value)} placeholder="Damage report with product, photo" enterKeyHint="go" autoComplete="off" />
+        <button type="submit" className="press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#790B13] px-4 text-[15px] font-semibold text-[#FFF0DC]"><Sparkles className="size-4" /> Make it</button>
+      </div>
+    </form>
   )
 }

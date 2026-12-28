@@ -2,7 +2,7 @@
 // a totals row and photos embedded in their cells.
 import type { Attachment, BorderSide, CellStyle, CellValue, Column, CondRule, ExportProfile, NamedRange, PageSetup, PaperSize, Sheet, Workbook } from '@/types'
 import { mergeBounds, styleKey } from './sheetformat'
-import { computeSheet, isFormula, literal, toExcelFormula, unsupportedFunctions, type FValue } from './formula'
+import { computeSheet, isFormula, literal, moneyColumns, toExcelFormula, unsupportedFunctions, type FValue } from './formula'
 import { attachmentIds, newColumn, newRow, newSheet } from '@/database/repo'
 import { colLetter } from '@/utils/id'
 
@@ -180,6 +180,7 @@ export async function workbookToXlsx(wb: Workbook, opts: XlsxOptions): Promise<B
       properties: { defaultRowHeight: 20, tabColor: sheet.tabColor ? { argb: argb(sheet.tabColor) } : undefined } as never,
     })
     const computed = computeSheet(sheet, wb)
+    const money = moneyColumns(sheet.columns)
     if (sheet.charts?.length) chartJobs.push({ sheet, name: fileNames[si] })
     const colIndexInSheet = new Map(sheet.columns.map((c, i) => [c.id, i]))
     // Formulas refer to columns by their position in the exported sheet.
@@ -232,17 +233,20 @@ export async function workbookToXlsx(wb: Workbook, opts: XlsxOptions): Promise<B
           }
           continue
         }
+        // A calculated date goes out as a real date, not as text.
+        const day = isFormula(raw) && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : null
         // Keep real formulas in Excel when every referenced column is present.
         if (isFormula(raw) && !hasHiddenFormulaDeps && unsupportedFunctions(raw as string).length === 0) {
           const f = renameSheetRefs(toExcelFormula(raw as string, sheet.columns, excelRow), nameMap)
-          const result = value === null || Array.isArray(value) ? undefined : (value as string | number | boolean)
+          const result = value === null || Array.isArray(value) ? undefined : day ?? (value as string | number | boolean)
           cell.value = { formula: f, result } as never
         } else {
-          cell.value = toExcelValue(value, c)
+          cell.value = day ?? toExcelValue(value, c)
         }
         const fmt = numFmt(c)
         if (fmt) cell.numFmt = fmt
-        if (c.type === 'formula' && typeof value === 'number') cell.numFmt = sheet.columns.some((x) => x.type === 'currency' && (c.formula ?? '').includes(`[${x.name}]`)) ? '"₹"#,##0.00' : '#,##0.##'
+        if (c.type === 'formula' && typeof value === 'number') cell.numFmt = money.has(c.id) ? '"₹"#,##0.00' : '#,##0.##'
+        if (day) cell.numFmt = 'dd-mmm-yyyy'
         if (c.type === 'date' && cell.value instanceof Date) cell.numFmt = 'dd-mmm-yyyy'
         cell.alignment = { vertical: 'middle', wrapText: c.type === 'longtext' }
         const st = sheet.styles?.[styleKey(row.id, c.id)]

@@ -1,5 +1,5 @@
 // On-device assistant rules: create a sheet from a description, and answer questions about data.
-import type { Column, FieldType, Sheet } from '@/types'
+import type { Column, FieldType, Sheet, Workbook } from '@/types'
 import { newColumn } from '@/database/repo'
 import { computeSheet, formatValue } from './formula'
 import { levenshtein } from './doctor'
@@ -63,12 +63,12 @@ function findColumn(sheet: Sheet, words: string): Column | undefined {
 
 export interface Answer { text: string; table?: { label: string; value: string }[]; unknown?: boolean }
 
-export function answer(question: string, sheet: Sheet): Answer {
+export function answer(question: string, sheet: Sheet, wb?: Workbook): Answer {
   const q = question.trim().replace(/\?$/, '')
-  const { values } = computeSheet(sheet)
+  const { values } = computeSheet(sheet, wb)
   const idx = (c: Column) => sheet.columns.indexOf(c)
   const nums = (c: Column) => values.map((r) => r[idx(c)]).filter((v): v is number => typeof v === 'number')
-  const fmt = (n: number, c?: Column) => formatValue(Math.round(n * 100) / 100, c && c.type !== 'formula' ? c : c?.type === 'formula' ? undefined : c)
+  const fmt = (n: number, c?: Column) => formatValue(Math.round(n * 100) / 100, c)
   let m: RegExpExecArray | null
 
   if ((m = /^(?:how many|count)\s*(?:records|rows|entries|items)?\s*(?:where|with|have|has|are)?\s*(.*)$/i.exec(q))) {
@@ -142,8 +142,8 @@ export function answer(question: string, sheet: Sheet): Answer {
 }
 
 /** A compact, private description of a sheet for the on-device model: columns and up to 40 rows. */
-export function sheetContext(sheet: Sheet, maxRows = 40): string {
-  const { values } = computeSheet(sheet)
+export function sheetContext(sheet: Sheet, maxRows = 40, wb?: Workbook): string {
+  const { values } = computeSheet(sheet, wb)
   const cols = sheet.columns.filter((c) => c.type !== 'photo')
   const idx = cols.map((c) => sheet.columns.indexOf(c))
   const esc = (v: unknown) => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }

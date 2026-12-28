@@ -17,6 +17,7 @@ import { Empty, PageHeader, Pill, Skeleton, Stat } from '@/components/shared/ui'
 import { api, ApiError, apiSend, setReauthHandler } from '@/services/api'
 import { passwordSignIn, useAccount } from '@/services/account'
 import { resolvedTheme, useUI } from '@/store/ui'
+import { localDay } from '@/database/repo'
 import { cn, formatBytes, timeAgo } from '@/utils/id'
 import { AiStudio } from './AiStudio'
 
@@ -160,7 +161,7 @@ function Overview() {
     const r = await api<{ series: { day: string; active: number; exports: number; newInstallations: number; signups: number }[] }>('/admin/timeseries?days=90')
     const lines = ['day,active_installations,exports,new_installations,signups', ...r.series.map((x) => [x.day, x.active, x.exports, x.newInstallations, x.signups].join(','))]
     const { deliver } = await import('@/services/files')
-    await deliver(new Blob([lines.join('\r\n')], { type: 'text/csv' }), `sheetease-analytics-${new Date().toISOString().slice(0, 10)}.csv`)
+    await deliver(new Blob([lines.join('\r\n')], { type: 'text/csv' }), `sheetease-analytics-${localDay()}.csv`)
   }
   return (
     <div className="space-y-5">

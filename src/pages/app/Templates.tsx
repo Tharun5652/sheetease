@@ -54,13 +54,13 @@ export default function Templates() {
             <article key={t.id} className="panel rise-in flex flex-col p-5" style={{ animationDelay: `${i * 40}ms` }}>
               <div className="flex items-start justify-between">
                 <span className="text-3xl">{t.emoji}</span>
-                <span className="eyebrow !text-[10px]">{t.category}</span>
+                <span className="eyebrow">{t.category}</span>
               </div>
               <h2 className="font-display mt-3 text-[18px] font-bold tracking-tight">{t.name}</h2>
               <p className="mt-1 text-[14px] text-muted">{t.description}</p>
               <ul className="mt-4 flex flex-wrap gap-1.5">
-                {cols.slice(0, 7).map((c) => <li key={c.id} className="rounded-md bg-fg/5 px-2 py-0.5 text-[12px] text-muted" title={FIELD_TYPES.find((f) => f.value === c.type)?.label}>{c.name}</li>)}
-                {cols.length > 7 && <li className="px-1 text-[12px] text-faint">+{cols.length - 7}</li>}
+                {cols.slice(0, 3).map((c) => <li key={c.id} className="rounded-md bg-fg/5 px-2 py-0.5 text-[12px] text-muted" title={FIELD_TYPES.find((f) => f.value === c.type)?.label}>{c.name}</li>)}
+                {cols.length > 3 && <li className="px-1 py-0.5 text-[12px] text-muted" title={cols.slice(3).map((c) => c.name).join(', ')}>+{cols.length - 3} more</li>}
               </ul>
               <div className="mt-auto pt-5">
                 <GlassButton size="md" material="tinted" className="w-full bg-[#790B13] text-[#FFF0DC]" icon={<ArrowRight />} disabled={!!busy} onClick={() => use(t)}>{busy === t.id ? 'Creating…' : 'Use template'}</GlassButton>

@@ -101,3 +101,23 @@ Select cells by dragging, Shift+click, clicking a row number or column letter, o
 ## 3.0: Guardian and the Beta Programme
 
 **Guardian** (Safety section) checks saving, formulas, duplicates, storage space, privacy, exports, backups, performance, the connection and the free-plan Cost Shield, and lets you pick Ultra, Balanced, Lite or Offline mode (Automatic picks for you). **Beta Programme** (Community section) is where you report bugs, rate the app and read the changelog, known issues and roadmap.
+
+## 5.0: running a small business
+- **Make a bill.** In Cards or Grid view, tick the records that belong on the bill (or open one record) and choose **Make a bill**. Fill in your business details once; they stay on this device. With a GSTIN the bill is a tax invoice with CGST and SGST, or IGST for another state. Without one it is a plain bill and no GST is added. Add your UPI ID to print a QR code for the amount due. **Download PDF**, or **Share** on a phone to send it with WhatsApp. SheetEase does not file GST returns or make e-invoices.
+- **Edit the grid on a phone.** Switch to Grid, tap a cell, and type in the bar above the sheet. The row of tools scrolls sideways. To choose several cells, tap the first, then **Select a range**, then the last. **All tools** opens the full ribbon.
+- **Add records from a file.** Editor menu (the arrow at the top) → **Add records from a file**. Check which column goes where, then add. Undo takes them out again.
+- **Alerts on Home.** Items at or under their reorder level, and dates such as *Due date*, *Deliver by*, *Follow-up on* and *Expiry*, appear under *Needs your attention*. Settled, paid or delivered records are left out.
+- **Analytics by period.** Choose a period, and group dates by day, week, month or year.
+
+## 5.0: say it, and the AI builds it
+- **Make a sheet.** On Home, type what you need in *Tell the AI what sheet you need*, for example "damage report with serial number, product, photo". Check the preview. To change it, type "add price after product", "remove photo", "rename product to toy name" or "status choices are new, sent, done", or tap a suggestion. Then press **Create this sheet**. Nothing is saved before that.
+- **Ask how to do something.** In the assistant, ask "how do I keep zeros in a phone number" or "how does GST work". Asking how never changes your sheet.
+- **Summaries and ranks.** With a sheet open, say "summary of amount by customer" or "rank by marks".
+- **PDF tools** (in the menu): join PDFs, choose, move, turn or remove pages, make a PDF from photos, and turn a PDF table into a sheet.
+- **GST explained.** On the bill screen, open *How does GST work?* and try your own numbers.
+
+## 5.0: teach the AI (Super Admin)
+Open **Super Admin → AI Control Centre → Teach the AI**.
+1. **Give it** a link, a file, or a question and its answer. For YouTube, open the video, tap *Show transcript*, copy the text and paste it.
+2. **Check it**, and try a question.
+3. Press **Teach the AI**. Everyone gets it the next time they open the assistant. To undo, use *All AI tools → Versions*.

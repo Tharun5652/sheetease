@@ -4,6 +4,19 @@ Status key: **Done** = built, working and passed an automated test named in the 
 
 Test names refer to [TESTING.md](TESTING.md): *Unit* = `npm test` (70 tests), *API* = `server/test/api.mjs` (91 checks), *Ribbon* = `e2e/ribbon.mjs` (11 browser steps), *Beta* = `e2e/beta.mjs` (8 browser steps), *P2* = `e2e/phase2.mjs` (20), *F* = `e2e/features.mjs` (8), *Smoke* = `e2e/smoke.mjs` (20).
 
+## 5.0: small business
+| Feature | Where | Tested by |
+|---|---|---|
+| Bill or GST invoice PDF with UPI QR | `src/engines/invoice.ts`, `src/features/bills` | `features.test.ts`, `e2e/business.mjs` |
+| Phone spreadsheet tools and formula bar | `src/features/excel/MobileBar.tsx` | `fixes.test.ts`, `e2e/business.mjs` |
+| Add records from a file | `src/engines/importmap.ts` | `features.test.ts`, `e2e/business.mjs` |
+| Stock and due-date alerts | `src/engines/alerts.ts` | `features.test.ts`, `e2e/business.mjs` |
+| Make a sheet by describing it | `src/engines/designer.ts`, `src/features/ai/SheetMaker.tsx` | `designer.test.ts`, `e2e/guided.mjs` |
+| PDF tools | `src/services/pdfTools.ts`, `src/engines/pdfTable.ts`, `src/features/pdf` | `pdf.test.ts`, `e2e/guided.mjs` |
+| Teach the AI | `src/features/admin/Teach.tsx`, `src/ai/ingest/teach.ts` | `teach.test.ts`, `server/test/api.mjs`, `e2e/guided.mjs` |
+| GST explainer | `src/features/bills/GstGuide.tsx` | `e2e/guided.mjs` |
+| Analytics by period and measure | `src/engines/analytics.ts` | `features.test.ts`, `e2e/business.mjs` |
+
 ## Phase 3: Excel-style editor
 
 | Requirement | Status | Evidence / notes |

@@ -32,7 +32,8 @@ await step('save a record through the form', async () => {
   await p.getByLabel(/^Unit price/).fill('499')
   await p.getByRole('radio', { name: 'Broken' }).click()
   await p.getByRole('button', { name: /Save record/ }).click()
-  await p.waitForTimeout(1500)
+  // "Record saved" is a promise: the next step leaves the page at once and must still find the record.
+  await p.getByText('Record saved', { exact: true }).first().waitFor({ timeout: process.env.CI ? 15000 : 5000 })
 })
 await step('record and formula appear in the sheet', async () => {
   await p.goto(`${BASE}/app/w/${wb}`, { waitUntil: 'networkidle' })
@@ -55,6 +56,26 @@ await step('download a backup', async () => {
   await p.getByRole('button', { name: /Back up now/i }).first().click()
   const d = await dl
   if (!d.suggestedFilename().endsWith('.sheetease')) throw new Error('unexpected file ' + d.suggestedFilename())
+})
+await step('sidebar groups fold, keep the current page and are remembered', async () => {
+  const side = p.locator('aside nav[aria-label=Main]')
+  const safety = side.getByRole('button', { name: 'Safety' })
+  await p.goto(BASE + '/app/backups', { waitUntil: 'networkidle' })
+  if (await safety.getAttribute('aria-expanded') !== 'false') throw new Error('Safety should start folded')
+  await side.getByRole('link', { name: 'Backups' }).waitFor()
+  if (await side.getByRole('link', { name: 'Version History' }).count()) throw new Error('a folded group shows other links')
+  await safety.press('Enter')
+  await side.getByRole('link', { name: 'Version History' }).waitFor()
+  await p.reload({ waitUntil: 'networkidle' })
+  if (await safety.getAttribute('aria-expanded') !== 'true') throw new Error('the open group was not remembered')
+})
+await step('search names its layers as text chips', async () => {
+  const box = p.getByRole('combobox', { name: 'Search SheetEase' })
+  if (await p.locator('header [data-glass-drop]').count()) throw new Error('icon-only layer buttons are back')
+  await box.fill('report')
+  await p.locator('header button', { hasText: 'Actions' }).waitFor()
+  await p.locator('header button', { hasText: 'Files' }).click()
+  await p.getByRole('button', { name: 'Files', pressed: true }).waitFor()
 })
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 await m.addInitScript(() => localStorage.setItem('sheetease.ui', JSON.stringify({ state: { onboarded: true }, version: 0 })))

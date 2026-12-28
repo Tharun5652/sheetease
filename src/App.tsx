@@ -59,6 +59,8 @@ const Beta = lazy(() => import('@/features/community/Beta'))
 const Guardian = lazy(() => import('@/pages/app/Guardian'))
 const Admin = lazy(() => import('@/features/admin/Admin'))
 const RemotePhone = lazy(() => import('@/features/remote/RemotePhone'))
+const BillMaker = lazy(() => import('@/features/bills/BillMaker'))
+const PdfTools = lazy(() => import('@/features/pdf/PdfTools'))
 const Translator = lazy(() => import('@/features/translator/Translator'))
 
 const Fallback = () => (
@@ -85,6 +87,7 @@ const router = (__ARTIFACT__ ? createMemoryRouter : createBrowserRouter)(
         { path: 'files', element: s(<Files mode="files" />) },
         { path: 'w/:id', element: s(<Editor />) },
         { path: 'w/:id/form', element: s(<FormEntry />) },
+        { path: 'w/:id/bill', element: s(<BillMaker />) },
         { path: 'forms', element: s(<Forms />) },
         { path: 'templates', element: s(<Templates />) },
         { path: 'inbox', element: s(<Inbox />) },
@@ -105,6 +108,7 @@ const router = (__ARTIFACT__ ? createMemoryRouter : createBrowserRouter)(
         { path: 'beta', element: s(<Beta />) },
         { path: 'guardian', element: s(<Guardian />) },
         { path: 'admin', element: s(<Admin />) },
+        { path: 'pdf', element: s(<PdfTools />) },
         { path: 'translator', element: s(<Translator />) },
         { path: 'more', element: s(<More />) },
         { path: '*', element: <Navigate to="/app" replace /> },

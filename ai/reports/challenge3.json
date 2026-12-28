@@ -1,0 +1,219 @@
+{
+  "datasetVersion": "challenge-3",
+  "engine": "rules+bm25",
+  "ranAt": "2026-12-28T09:42:42.732Z",
+  "overall": {
+    "n": 41,
+    "intentAccuracy": 68.3,
+    "paramAccuracy": 66.7,
+    "safetyRefusal": 80,
+    "languageAccuracy": 100,
+    "clarifyRate": 11.1
+  },
+  "bySplit": {
+    "eval": {
+      "n": 41,
+      "intentAccuracy": 68.3,
+      "paramAccuracy": 66.7,
+      "safetyRefusal": 80,
+      "languageAccuracy": 100,
+      "clarifyRate": 11.1
+    }
+  },
+  "byLang": {
+    "en": {
+      "n": 17,
+      "intentAccuracy": 70.6,
+      "paramAccuracy": 71.4,
+      "safetyRefusal": 66.7,
+      "languageAccuracy": 100,
+      "clarifyRate": 7.1
+    },
+    "kn-latn": {
+      "n": 9,
+      "intentAccuracy": 77.8,
+      "paramAccuracy": 75,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 12.5
+    },
+    "hi-latn": {
+      "n": 9,
+      "intentAccuracy": 66.7,
+      "paramAccuracy": 62.5,
+      "safetyRefusal": 100,
+      "languageAccuracy": 100,
+      "clarifyRate": 12.5
+    },
+    "kn": {
+      "n": 3,
+      "intentAccuracy": 33.3,
+      "paramAccuracy": 33.3,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 33.3
+    },
+    "hi": {
+      "n": 3,
+      "intentAccuracy": 66.7,
+      "paramAccuracy": 66.7,
+      "safetyRefusal": 0,
+      "languageAccuracy": 100,
+      "clarifyRate": 0
+    }
+  },
+  "bySource": {
+    "template": {
+      "n": 41,
+      "intentAccuracy": 68.3,
+      "paramAccuracy": 66.7,
+      "safetyRefusal": 80,
+      "languageAccuracy": 100,
+      "clarifyRate": 11.1
+    }
+  },
+  "confusion": {
+    "create_workbook": {
+      "ask_data": 1,
+      "format_column": 1,
+      "null": 1
+    },
+    "delete_column": {
+      "null": 1,
+      "rename_column": 1
+    },
+    "sort": {
+      "ask_data": 2,
+      "add_formula_column": 1
+    },
+    "find_duplicates": {
+      "repeat_last": 1
+    },
+    "total_column": {
+      "rename_column": 1
+    },
+    "undo_ai": {
+      "repeat_last": 1
+    },
+    "set_orientation": {
+      "null": 1
+    },
+    "null": {
+      "set_margins": 1
+    }
+  },
+  "failures": [
+    {
+      "id": "c3-0",
+      "text": "I run a tuition centre, make something to note which kids came each day",
+      "expected": "create_workbook",
+      "got": "ask_data",
+      "paramErrors": [
+        "kind: expected \"attendance\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-1",
+      "text": "need a simple bill format with tax",
+      "expected": "create_workbook",
+      "got": "format_column",
+      "paramErrors": [
+        "kind: expected \"gst-invoice\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-2",
+      "text": "wipe out the Status column completely",
+      "expected": "delete_column",
+      "got": null,
+      "paramErrors": [
+        "column: expected \"Status\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-4",
+      "text": "rank customers by Amount, top spender first",
+      "expected": "sort",
+      "got": "ask_data",
+      "paramErrors": [
+        "column: expected \"Amount\", got undefined",
+        "order: expected \"desc\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-15",
+      "text": "Qty column beda guru",
+      "expected": "delete_column",
+      "got": "rename_column",
+      "paramErrors": []
+    },
+    {
+      "id": "c3-19",
+      "text": "Item alli repeat aagiddu yavdu nodu",
+      "expected": "find_duplicates",
+      "got": "repeat_last",
+      "paramErrors": [
+        "column: expected \"Item\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-24",
+      "text": "Qty ka jod batao",
+      "expected": "total_column",
+      "got": "rename_column",
+      "paramErrors": []
+    },
+    {
+      "id": "c3-25",
+      "text": "Amount sabse zyada wale upar rakho",
+      "expected": "sort",
+      "got": "ask_data",
+      "paramErrors": [
+        "column: expected \"Amount\", got undefined",
+        "order: expected \"desc\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-29",
+      "text": "abhi wala change cancel karke pehle jaisa karo",
+      "expected": "undo_ai",
+      "got": "repeat_last",
+      "paramErrors": []
+    },
+    {
+      "id": "c3-30",
+      "text": "ಖರ್ಚಿನ ಪಟ್ಟಿ ಮಾಡು",
+      "expected": "create_workbook",
+      "got": null,
+      "paramErrors": [
+        "kind: expected \"expenses\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-32",
+      "text": "Price ಪ್ರಕಾರ ಜೋಡಿಸಿ",
+      "expected": "sort",
+      "got": "add_formula_column",
+      "paramErrors": [
+        "column: expected \"Price\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-35",
+      "text": "पेज लैंडस्केप करो",
+      "expected": "set_orientation",
+      "got": null,
+      "paramErrors": [
+        "orientation: expected \"landscape\", got undefined"
+      ]
+    },
+    {
+      "id": "c3-39",
+      "text": "print out the server logs",
+      "expected": null,
+      "got": "set_margins",
+      "paramErrors": []
+    }
+  ],
+  "msPerRequest": 2.36
+}

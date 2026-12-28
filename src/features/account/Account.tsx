@@ -11,6 +11,7 @@ import { notify } from '@/components/shared/notify'
 import { Turnstile } from '@/components/shared/Turnstile'
 import { PageHeader, Pill } from '@/components/shared/ui'
 import { db } from '@/database/db'
+import { localDay } from '@/database/repo'
 import { api } from '@/services/api'
 import { authClient, passwordSignIn, signOut, useAccount, type AccountUser } from '@/services/account'
 import { prompt } from '@/components/shared/Prompt'
@@ -149,7 +150,7 @@ function GuestAccount() {
         <ul className="panel space-y-3 p-5">
           {BENEFITS.map((b) => <li key={b} className="flex items-start gap-3 text-[15px]"><Sparkles className="mt-0.5 size-4 shrink-0 text-accent" />{b}</li>)}
         </ul>
-        <p className="flex items-start gap-2 text-[13px] text-muted"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />Your workbooks, photos and notes are never uploaded by signing in. See <Link to="/docs" className="text-accent">what the account stores</Link>.</p>
+        <p className="flex items-start gap-2 text-[13px] text-muted"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" /><span>Your workbooks, photos and notes are never uploaded by signing in. See <Link to="/docs" className="text-accent">what the account stores</Link>.</span></p>
       </div>
       <SignInPanel />
     </div>
@@ -193,7 +194,7 @@ function SignedIn({ user }: { user: AccountUser }) {
   }
   const exportData = async () => {
     const data = await api('/me/export')
-    await deliver(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `SheetEase account data ${new Date().toISOString().slice(0, 10)}.json`)
+    await deliver(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `SheetEase account data ${localDay()}.json`)
   }
   const del = async () => {
     const ok = await confirm({ title: 'Delete your SheetEase account?', message: 'Your account, synced copies of workbooks, shared-workbook access and votes are deleted from the server. Projects on this device are kept. This can’t be undone.', confirmLabel: 'Delete account', slide: true })

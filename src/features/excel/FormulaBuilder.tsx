@@ -1,6 +1,6 @@
 // Visual Formula Builder: pick what you want in words; it writes the formula and explains it.
 import { useMemo, useState } from 'react'
-import type { Column, Sheet } from '@/types'
+import type { Column, Sheet, Workbook } from '@/types'
 import { computeSheet, formatValue, parse, SUPPORTED_FUNCTIONS } from '@/engines/formula'
 import { colLetter } from '@/utils/id'
 
@@ -19,7 +19,7 @@ const RECIPES: Recipe[] = [
   { id: 'round', label: 'Round a number', needs: ['a', 'n'], build: (a, _b, n) => `=ROUND([${a}],${n || 0})`, explain: (a, _b, n) => `${a} rounded to ${n || 0} decimals` },
 ]
 
-export function FormulaBuilder({ sheet, onUse, initial }: { sheet: Sheet; onUse: (formula: string) => void; initial?: string }) {
+export function FormulaBuilder({ sheet, wb, onUse, initial }: { sheet: Sheet; wb?: Workbook; onUse: (formula: string) => void; initial?: string }) {
   const cols = sheet.columns.filter((c) => c.type !== 'photo')
   const nums = cols.filter((c) => ['number', 'currency', 'formula'].includes(c.type))
   const [rid, setRid] = useState('mul')
@@ -34,12 +34,12 @@ export function FormulaBuilder({ sheet, onUse, initial }: { sheet: Sheet; onUse:
       parse(formula)
       if (!sheet.rows.length) return 'Add a record to see a result.'
       const probe: Sheet = { ...sheet, columns: [...sheet.columns, { id: '__probe', name: '__probe', type: 'formula', formula }] }
-      const { values } = computeSheet(probe)
+      const { values } = computeSheet(probe, wb)
       return `First record → ${formatValue(values[0][values[0].length - 1])}`
     } catch (e) {
       return `Can’t read this formula (${(e as Error).message}).`
     }
-  }, [formula, sheet])
+  }, [formula, sheet, wb])
   const select = (value: string, set: (v: string) => void, list: Column[], label: string) => (
     <label className="flex flex-col gap-1 text-[13px]">
       <span className="text-muted">{label}</span>

@@ -9,11 +9,11 @@ import { diagnose } from '@/engines/doctor'
 import { computeSheet } from '@/engines/formula'
 import { ERROR_HELP, FUNCTION_INFO } from '@/engines/functionInfo'
 import type { Workbook } from '@/types'
-import { SCREENS, actionById } from './actions'
+import { CHANGES_WORKBOOK, SCREENS, actionById } from './actions'
 import type { Plan } from './intent'
-import { searchKnowledge } from './knowledge'
+import { excerpt, searchKnowledge } from './knowledge'
 import { say } from './lexicon'
-import { CHANGES_WORKBOOK, newWorkbookFor, PlanError, transform, type Preview } from './transforms'
+import { newWorkbookFor, PlanError, transform, type Preview } from './transforms'
 import { lastAiChange, recordAiChange, forgetAiChange } from './memory'
 
 export interface Outcome {
@@ -119,7 +119,7 @@ export function prepare(plan: Plan, ctx: RunContext): Prepared {
         comp.values.forEach((row, ri) => row.forEach((v, ci) => {
           if (found.length < 6 && typeof v === 'string' && /^#[A-Z/0!?]+/.test(v)) found.push({ label: `Row ${ri + 1}, ${sheet.columns[ci].name}`, value: `${v} — ${ERROR_HELP[v] ?? 'Check the values this formula uses.'}` })
         }))
-        const issues = diagnose(sheet).filter((i) => i.kind === 'formula').slice(0, 3)
+        const issues = diagnose(sheet, ctx.wb).filter((i) => i.kind === 'formula').slice(0, 3)
         if (found.length || issues.length) return done({ message: `I found ${found.length || issues.length} problem${(found.length || issues.length) > 1 ? 's' : ''} in “${sheet.name}”.`, table: found.length ? found : issues.map((i) => ({ label: 'Formula', value: i.message })) })
         return done({ message: `No formula errors in “${sheet.name}” right now. Tell me the code you see (for example #N/A) and I’ll explain it.` })
       }
@@ -132,6 +132,8 @@ export function prepare(plan: Plan, ctx: RunContext): Prepared {
       return done({ message: `${/^[A-Z.0-9]+\(/.test(f.syntax) ? f.syntax : `${f.name}(${f.syntax})`}\n${f.description}${extra ? `\n\n${extra.body}` : ''}` })
     }
     case 'explain_feature': {
+      const taught = p.entry ? plan.knowledge.find((k) => k.id === p.entry) : undefined
+      if (taught) return done({ message: `${taught.title}\n${excerpt(taught.body, plan.normalised)}` })
       const hits = searchKnowledge(String(p.topic ?? plan.normalised), 2)
       if (!hits.length) throw new PlanError(say('unknown', plan.lang))
       return done({ message: hits.map((h) => `${h.title}\n${h.body}`).join('\n\n') })

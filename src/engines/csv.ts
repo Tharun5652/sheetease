@@ -1,5 +1,5 @@
 import Papa from 'papaparse'
-import type { CellValue, Sheet } from '@/types'
+import type { CellValue, Sheet, Workbook } from '@/types'
 import { computeSheet, formatValue } from './formula'
 import { newColumn, newRow, newSheet } from '@/database/repo'
 
@@ -13,8 +13,8 @@ export function neutralise(value: string): string {
   return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
 }
 
-export function sheetToCsv(sheet: Sheet, hidden: Set<string> = new Set()): string {
-  const { values } = computeSheet(sheet)
+export function sheetToCsv(sheet: Sheet, hidden: Set<string> = new Set(), wb?: Workbook): string {
+  const { values } = computeSheet(sheet, wb)
   const cols = sheet.columns.map((c, i) => ({ c, i })).filter(({ c }) => !hidden.has(c.id) && c.type !== 'photo')
   const data = [cols.map(({ c }) => neutralise(c.name))]
   values.forEach((row) => data.push(cols.map(({ c, i }) => neutralise(c.type === 'currency' && typeof row[i] === 'number' ? String(row[i]) : formatValue(row[i], c.type === 'currency' ? undefined : c)))))
