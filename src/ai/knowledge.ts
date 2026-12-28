@@ -5,9 +5,10 @@
 // Studio; those are merged in at runtime. All text here was written for SheetEase.
 import { ERROR_HELP, FUNCTION_INFO } from '@/engines/functionInfo'
 import { ACTIONS, SCREENS } from './actions'
-import { Bm25 } from './search'
+import { EXCEL_HOWTO } from './knowledgeExcel'
+import { Bm25, tokens } from './search'
 
-export const KB_VERSION = '4.0.0-kb.1'
+export const KB_VERSION = '4.1.0-kb.1'
 export type KbCategory = 'excel' | 'formula' | 'error' | 'app' | 'ribbon' | 'action' | 'custom'
 export interface KbEntry { id: string; title: string; category: KbCategory; body: string; keywords?: string; source: string }
 
@@ -90,7 +91,7 @@ export function builtInKnowledge(): KbEntry[] {
   const errs = Object.entries(ERROR_HELP).map(([code, text]): KbEntry => ({ id: 'err.' + code, title: code + ' error', category: 'error', body: text, keywords: 'error ' + code, source: 'SheetEase error help' }))
   const acts = ACTIONS.map((a): KbEntry => ({ id: 'action.' + a.id, title: a.title, category: 'action', body: a.description, keywords: a.keywords.join(' '), source: 'SheetEase action registry' }))
   const screens = Object.entries(SCREENS).map(([k, s]): KbEntry => ({ id: 'screen.' + k, title: s.title, category: 'app', body: `${s.title} is at ${s.path}.`, keywords: s.words.join(' '), source: 'SheetEase navigation' }))
-  return [...EXCEL, ...APP, ...RIBBON, ...fns, ...errs, ...acts, ...screens]
+  return [...EXCEL, ...EXCEL_HOWTO.map((h) => excel('how.' + h.id, h.title, h.body, h.keywords)), ...APP, ...RIBBON, ...fns, ...errs, ...acts, ...screens]
 }
 
 let custom: KbEntry[] = []
@@ -104,4 +105,40 @@ export function searchKnowledge(query: string, limit = 4): (KbEntry & { score: n
     index = { bm: new Bm25(all.map((e) => ({ id: e.id, text: `${e.title} ${e.body}`, boost: `${e.title} ${e.keywords ?? ''}` }))), byId: new Map(all.map((e) => [e.id, e])) }
   }
   return index.bm.search(query, limit).map((h) => ({ ...index!.byId.get(h.id)!, score: h.score }))
+}
+
+const ASKING = new Set(['what', 'how', 'when', 'where', 'who', 'why', 'which', 'tell', 'explain', 'about', 'our', 'your', 'we', 'are', 'does', 'did', 'should', 'much', 'many', 'give', 'use', 'there', 'has', 'have', 'will',
+  // Words about the open sheet: "what is the total" is about the data, not about a policy with "total" in it.
+  'total', 'sum', 'average', 'highest', 'lowest', 'count', 'sheet', 'column', 'row', 'excel'].map((w) => tokens(w, true)[0]))
+const askedWords = (q: string) => [...new Set(tokens(q))].filter((w) => !ASKING.has(w))
+/**
+ * The entry that answers a question in the owner's own words ("what is our return policy"), or nothing.
+ * Half of the question's words must be in it, and one in its title or keywords; without that, nearly all
+ * must be in the text. So an unrelated question is not answered with whatever happens to be closest.
+ */
+export function bestAnswer<T extends Pick<KbEntry, 'title' | 'body' | 'keywords'>>(entries: T[], question: string): T | undefined {
+  const asked = askedWords(question)
+  if (!asked.length) return undefined
+  return entries.map((e) => {
+    const top = new Set(tokens(`${e.title} ${e.keywords ?? ''}`)), all = new Set([...top, ...tokens(e.body)])
+    return { e, share: asked.filter((w) => all.has(w)).length / asked.length, top: asked.filter((w) => top.has(w)).length }
+  }).filter((x) => (x.top > 0 && x.share >= 0.5) || (asked.length >= 2 && x.share >= 0.75)).sort((a, b) => b.share - a.share || b.top - a.top)[0]?.e
+}
+export const customAnswer = (question: string): KbEntry | undefined => (custom.length ? bestAnswer(custom, question) : undefined)
+
+/** The part of a long text that answers the question, in whole sentences. Short texts come back as they are. */
+export function excerpt(body: string, question: string, max = 600): string {
+  if (body.length <= max) return body
+  const asked = new Set(askedWords(question))
+  // Transcripts often have no full stops, so very long "sentences" are cut at a word.
+  const parts = body.split(/(?<=[.!?।])\s+|\n+/).flatMap((s) => s.match(/.{1,220}(?:\s|$)/g) ?? [s]).map((s) => s.trim()).filter(Boolean)
+  const score = parts.map((s) => new Set(tokens(s).filter((w) => asked.has(w))).size)
+  let best = { at: 0, to: 1, n: -1 }
+  for (let i = 0; i < parts.length; i++) {
+    let len = 0, n = 0, j = i
+    while (j < parts.length && len + parts[j].length + 1 <= max) { len += parts[j].length + 1; n += score[j] - (j - i) * 0.01; j++ }
+    // Start at a sentence that matters, not at whatever happens to come before it.
+    if (n + (score[i] ? 0.5 : 0) > best.n) best = { at: i, to: Math.max(j, i + 1), n: n + (score[i] ? 0.5 : 0) }
+  }
+  return `${best.at > 0 ? '… ' : ''}${parts.slice(best.at, best.to).join(' ')}${best.to < parts.length ? ' …' : ''}`
 }

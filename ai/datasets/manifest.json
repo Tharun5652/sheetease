@@ -1,27 +1,27 @@
 {
-  "version": "4.0.0-ds.1",
-  "knowledgeVersion": "4.0.0-kb.1",
-  "total": 4260,
+  "version": "4.1.0-ds.1",
+  "knowledgeVersion": "4.1.0-kb.1",
+  "total": 4667,
   "splits": {
-    "train": 3426,
-    "validation": 370,
-    "eval": 464
+    "train": 3710,
+    "validation": 417,
+    "eval": 540
   },
   "byLanguage": {
-    "kn-latn": 1136,
-    "hi-latn": 1082,
+    "kn-latn": 1201,
+    "hi-latn": 1169,
     "kn": 77,
     "hi": 87,
-    "en": 1875,
+    "en": 2130,
     "mixed": 3
   },
   "bySource": {
     "brief": 12,
-    "template": 4228,
+    "template": 4635,
     "safety": 20
   },
-  "intents": 32,
-  "knowledgeEntries": 322,
+  "intents": 34,
+  "knowledgeEntries": 396,
   "synthetic": true,
   "note": "Generated from hand-written templates; splits are per template so eval phrasings are unseen. Not real user data."
 }

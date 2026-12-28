@@ -1,7 +1,7 @@
 // AI Control Centre: knowledge, dataset, corrections, playground, evaluation and releases for the
 // SheetEase Intelligence Engine. Every number shown is counted from the database or computed by
 // running the engine in this browser; nothing is estimated or made up.
-import { Brain, Cpu, Download, FileInput, FlaskConical, History, Library, ListChecks, Play, Plus, Rocket, ShieldCheck, Trash2, Undo2, Upload } from 'lucide-react'
+import { Brain, Cpu, Download, FileInput, FlaskConical, GraduationCap, History, Library, ListChecks, Play, Plus, Rocket, ShieldCheck, Trash2, Undo2, Upload } from 'lucide-react'
 import { ImportStudio } from './ImportStudio'
 import { SafetyTab, TrainingTab } from './AiModules'
 import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
@@ -13,16 +13,17 @@ import { notify } from '@/components/shared/notify'
 import { Empty, Pill, Skeleton, Stat } from '@/components/shared/ui'
 import { api, apiSend } from '@/services/api'
 import { useAccount } from '@/services/account'
-import { ACTIONS, actionById } from '@/ai/actions'
+import { ACTIONS, CHANGES_WORKBOOK, actionById } from '@/ai/actions'
 import { understand } from '@/ai/intent'
 import { LANG_LABEL, type Lang } from '@/ai/lexicon'
 import { allKnowledge, searchKnowledge, setCustomKnowledge, KB_VERSION, type KbEntry } from '@/ai/knowledge'
 import { buildDataset, toJsonl, validateExample, DATASET_VERSION, type Example } from '@/ai/dataset'
 import { evaluate, evalSheet, type Report } from '@/ai/evaluate'
 import { challengeSet3 } from '@/ai/challenge'
-import { transform, PlanError, CHANGES_WORKBOOK } from '@/ai/transforms'
+import { transform, PlanError } from '@/ai/transforms'
 import type { Workbook } from '@/types'
 import { cn, timeAgo } from '@/utils/id'
+import { Teach } from './Teach'
 
 type Sub = 'overview' | 'playground' | 'knowledge' | 'dataset' | 'training' | 'evaluation' | 'import' | 'releases' | 'safety'
 // Nine modules in rows of three (two columns on the narrowest phones).
@@ -57,6 +58,15 @@ function download(name: string, text: string, type = 'application/x-ndjson') {
 const pickFile = (accept: string) => new Promise<File | null>((res) => { const i = Object.assign(document.createElement('input'), { type: 'file', accept }); i.onchange = () => res(i.files?.[0] ?? null); i.click() })
 
 export function AiStudio() {
+  const [mode, setMode] = useState<'teach' | 'advanced'>('teach')
+  return (
+    <div className="space-y-5">
+      <AdaptiveTabs<'teach' | 'advanced'> aria-label="How to work with the AI" value={mode} onValueChange={setMode} options={[{ value: 'teach', label: 'Teach the AI', icon: <GraduationCap /> }, { value: 'advanced', label: 'All AI tools', icon: <Cpu /> }]} />
+      {mode === 'teach' ? <Teach onAll={() => setMode('advanced')} /> : <AllTools />}
+    </div>
+  )
+}
+function AllTools() {
   const [sub, setSub] = useState<Sub>('overview')
   return (
     <div className="space-y-5" data-testid="ai-studio">

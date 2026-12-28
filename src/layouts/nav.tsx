@@ -1,4 +1,4 @@
-import { ShieldHalf, FlaskConical, Archive, BarChart3, CircleUserRound, MessageSquareHeart, ShieldCheck, Users, Bot, Camera, FileSpreadsheet, FormInput, HardDriveDownload, HelpCircle, History, Home, Inbox, LayoutTemplate, Settings, Smartphone, Stethoscope, Workflow, FolderKanban, Languages } from 'lucide-react'
+import { ShieldHalf, FlaskConical, Archive, BarChart3, CircleUserRound, MessageSquareHeart, ShieldCheck, Users, Bot, Camera, FileSpreadsheet, FormInput, HardDriveDownload, HelpCircle, History, Home, Inbox, LayoutTemplate, Settings, Smartphone, Stethoscope, Workflow, FolderKanban, Languages, Files } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface NavItem { to: string; key: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean }
@@ -18,6 +18,7 @@ export const NAV_GROUPS: { id: string; items: NavItem[] }[] = [
     { to: '/app/automations', key: 'automations', icon: Workflow },
     { to: '/app/doctor', key: 'doctor', icon: Stethoscope },
     { to: '/app/analytics', key: 'analytics', icon: BarChart3 },
+    { to: '/app/pdf', key: 'pdf', icon: Files },
     { to: '/app/translator', key: 'translator', icon: Languages },
   ] },
   { id: 'safety', items: [

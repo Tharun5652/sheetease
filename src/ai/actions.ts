@@ -53,6 +53,7 @@ export const SCREENS: Record<string, { path: string; words: string[]; title: str
   feedback: { path: '/app/feedback', words: ['feedback', 'suggest feature', 'suggestion'], title: 'Feedback' },
   settings: { path: '/app/settings', words: ['settings', 'preferences', 'language', 'theme', 'dark mode'], title: 'Settings' },
   account: { path: '/app/account', words: ['account', 'login', 'sign in', 'register', 'profile', 'logout'], title: 'Account' },
+  pdf: { path: '/app/pdf', words: ['pdf tools', 'pdf', 'merge pdf', 'join pdf', 'split pdf', 'rotate pdf'], title: 'PDF tools' },
   help: { path: '/app/help', words: ['help', 'help centre', 'guide', 'tutorial'], title: 'Help centre' },
   assistant: { path: '/app/assistant', words: ['assistant', 'ai'], title: 'AI Assistant' },
 }
@@ -154,6 +155,22 @@ export const ACTIONS: ActionDef[] = [
     examples: [{ text: 'Total calculate madu', lang: 'kn-latn' }, { text: 'Sab products ka total calculate karo', lang: 'hi-latn' }, { text: 'what is the total amount', lang: 'en' }, { text: 'ಒಟ್ಟು ಲೆಕ್ಕ ಮಾಡು', lang: 'kn' }],
     params: [P('column', 'column', false, 'Which column; the main amount column when not given.')],
     needsSheet: true, confirm: 'none', undo: 'snapshot', minRole: 'guest', affects: 'Turns on the totals row for the column; values do not change.',
+  },
+  {
+    id: 'summarise', title: 'Summary by a column', category: 'analysis', since: '4.1.0',
+    description: 'Makes a summary sheet (pivot table): totals, counts or averages of one column for every customer, category, month or other value.',
+    keywords: ['summary', 'summarise', 'summarize', 'pivot', 'breakdown', 'wise', 'group', 'each'],
+    examples: [{ text: 'summary of amount by customer', lang: 'en' }, { text: 'customer wise summary madu', lang: 'kn-latn' }, { text: 'category wise summary banao', lang: 'hi-latn' }],
+    params: [P('label', 'column', true, 'The column to group by, such as Customer or Category.'), P('column', 'column', false, 'The number column to total; records are counted when there is none.'), P('agg', 'enum', false, 'How to combine values.', { options: ['sum', 'average', 'count', 'max', 'min'], default: 'sum' })],
+    needsSheet: true, confirm: 'preview', undo: 'snapshot', minRole: 'guest', affects: 'Adds one summary sheet; the records do not change.',
+  },
+  {
+    id: 'rank_column', title: 'Rank records', category: 'formula', since: '4.1.0',
+    description: 'Adds a Rank column: 1 for the highest value, 2 for the next, and so on.',
+    keywords: ['rank', 'ranking', 'position', 'topper', 'merit'],
+    examples: [{ text: 'add a rank by total', lang: 'en' }, { text: 'total mele rank', lang: 'kn-latn' }, { text: 'total ke hisaab se rank', lang: 'hi-latn' }],
+    params: [P('column', 'column', true, 'The number column to rank by.')],
+    needsSheet: true, confirm: 'preview', undo: 'snapshot', minRole: 'guest', affects: 'Adds one calculated column.',
   },
   {
     id: 'add_formula_column', title: 'Add a calculated column', category: 'formula', since: V,
@@ -313,3 +330,6 @@ export const ACTIONS: ActionDef[] = [
 ]
 
 export const actionById = (id: string) => ACTIONS.find((a) => a.id === id)
+
+/** Actions that change a workbook (and so need a sheet, a preview and a version first). */
+export const CHANGES_WORKBOOK = new Set(['add_sheet', 'rename_sheet', 'delete_sheet', 'add_column', 'delete_column', 'rename_column', 'add_rows', 'delete_blank_rows', 'sort', 'total_column', 'summarise', 'rank_column', 'add_formula_column', 'apply_gst', 'find_duplicates', 'remove_duplicates', 'clean_data', 'highlight_values', 'format_column', 'bold_header', 'freeze_header', 'set_margins', 'set_orientation', 'set_paper', 'create_chart'])

@@ -40,6 +40,13 @@ preview is the total you will see in the sheet.
 8. **Apply**: a version is saved first (`Before AI: …`), then the change. Undo restores that
    version. Deleting needs a second, slide-to-confirm step.
 
+## Making a sheet from a description
+
+`src/engines/designer.ts` reads the purpose and the columns from a sentence with a field dictionary
+(names, other names, kind of value) and about 30 purposes. Columns the person names always win over a
+template. `alterDesign` applies changes such as "add price after product" and says what it did or did
+not understand. It is rules, not a language model, so unusual wording may need a second try.
+
 ## Action registry
 
 `src/ai/actions.ts` holds 31 actions. Each has an id, title, description, keywords, multilingual
@@ -57,8 +64,8 @@ It is never uploaded.
 
 ## Knowledge base
 
-Built-in (`KB_VERSION 4.0.0-kb.1`): hand-written Excel and app entries, all ribbon tabs, every
-formula function, every error code, every action and every screen (322 entries). Super Admins can
+Built-in (`KB_VERSION 4.1.0-kb.1`): hand-written Excel and app entries, all ribbon tabs, every
+formula function, every error code, every action and every screen (396 entries). Super Admins can
 add entries in **Super Admin → AI Control Centre → Knowledge** (or import JSON, CSV or Markdown),
 then publish a release. Devices download the published release read-only and cache it for
 offline use. A staged rollout (10% or 50% first) is decided on each device from its own random id,
@@ -69,10 +76,10 @@ which is never sent to the server. Any earlier release can be rolled back.
 `npm run ai:dataset` writes `ai/datasets/{train,validation,eval}.jsonl`, `knowledge.jsonl` and
 `manifest.json`.
 
-* 4,260 examples, version `4.0.0-ds.1`: English 1,875; Kannada in English letters 1,136;
-  Hinglish 1,082; Hindi script 87; Kannada script 77; mixed 3.
+* 4,667 examples, version `4.1.0-ds.1`: English 2,130; Kannada in English letters 1,201;
+  Hinglish 1,169; Hindi script 87; Kannada script 77; mixed 3.
 * Splits are made **per template**, so validation and evaluation phrasings never appear in training.
-  Train 3,426 · validation 370 · evaluation 464. The 12 examples from the V4 brief are always in
+  Train 3,710 · validation 417 · evaluation 540. The 12 examples from the V4 brief are always in
   evaluation.
 * Variants: typos, fillers ("bro", "zara", "please"), punctuation.
 * 20 refusal examples (unsafe or out of scope).
@@ -85,11 +92,11 @@ Playground). They wait for review, and only approved ones are exported or evalua
 
 ## Evaluation (honest numbers)
 
-`npm run ai:eval` runs the engine on every example. Results on 22 Dec 2026:
+`npm run ai:eval` runs the engine on every example. Results on 28 Dec 2026:
 
 | Set | Requests | Right action | Right details | Unsafe refused | Notes |
 |---|---|---|---|---|---|
-| Built-in dataset, evaluation split | 464 | 100% | 100% | 100% | **Optimistic**: rules were tuned on training and validation failures from the same templates. |
+| Built-in dataset, evaluation split | 540 | 100% | 100% | 100% | **Optimistic**: rules were tuned on training and validation failures from the same templates. |
 | Challenge set 1, hand-written, first blind run | 94 | 80.9% | 76.7% | 62.5% | Rules were then improved using its mistakes. |
 | Challenge set 2, hand-written, first blind run | 51 | 88.2% | 89.1% | 20% (1 of 5) | Rules were then improved using its mistakes. |
 | **Challenge set 3, frozen** | **41** | **68.3%** | **66.7%** | **80% (4 of 5)** | **Never used to change the rules. This is the honest score for new phrasing.** |
@@ -133,7 +140,8 @@ committed to this repository.
 
 ## AI Control Centre (Super Admin)
 
-Super Admin → **AI Control Centre** has nine modules, in rows of three:
+Super Admin → **AI Control Centre** opens on **Teach the AI**, a guided flow in three
+steps, described below. **All AI tools** has the nine modules, in rows of three:
 
 * **Overview**: real counts from the database (knowledge, examples, corrections, assistant uses
   from devices that allow usage counts, last evaluation, current release).
@@ -155,6 +163,19 @@ Super Admin → **AI Control Centre** has nine modules, in rows of three:
   version, and an **emergency stop** that switches the assistant off for everyone.
 * **Safety**: flagged entries, drafts, imported sources, the rules the assistant runs under and
   the AI part of the audit log.
+
+### Teach the AI
+
+1. **Give it** a link, a file, or a question with its answer. A link is recognised as a web page (read by
+   the guarded server fetch), a GitHub project (its guides and notes) or a YouTube video.
+2. **Check it**: read the pieces, untick what is wrong, and try a question against them.
+3. **It's live**: the pieces are stored (`POST /admin/ai/sources`), marked ready except flagged ones
+   (`POST /admin/ai/sources/:id/ready`) and published as a new version. Teaching the same address
+   again replaces what it said before. Everything can be removed or rolled back under All AI tools.
+
+YouTube offers no public way to read the captions of other people's videos, so only the title and
+channel are fetched (oEmbed) and the admin pastes the transcript, which YouTube shows under
+"Show transcript". Teaching adds knowledge that answers are taken from. It does not train model weights.
 
 ### Import (multimodal knowledge ingestion)
 

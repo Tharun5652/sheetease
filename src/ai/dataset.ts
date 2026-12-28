@@ -8,7 +8,7 @@
 // Nothing here trains model weights; the files are ready for a future fine-tune (see docs/AI.md).
 import type { Lang } from './lexicon'
 
-export const DATASET_VERSION = '4.0.0-ds.1'
+export const DATASET_VERSION = '4.1.0-ds.1'
 export type Split = 'train' | 'validation' | 'eval'
 export interface Example {
   id: string
@@ -86,6 +86,11 @@ const TEMPLATES: Record<string, T[]> = {
     ['kn-latn', '{num} total madu', { column: '$num' }], ['kn-latn', '{num} ottu lekka madu', { column: '$num' }], ['hi-latn', '{num} ka total nikalo', { column: '$num' }],
     ['hi-latn', 'sab {num} ka jod karo', { column: '$num' }], ['kn', '{num} ಒಟ್ಟು ಮಾಡು', { column: '$num' }], ['hi', '{num} का कुल निकालो', { column: '$num' }],
   ],
+  summarise: [
+    ['en', 'summary of {num} by {text}', { column: '$num', label: '$text' }], ['en', 'make a pivot of {num} per {text}', { column: '$num', label: '$text' }], ['en', '{text} wise summary of {num}', { column: '$num', label: '$text' }],
+    ['en', 'average {num} summary by {text}', { column: '$num', label: '$text', agg: 'average' }], ['kn-latn', '{text} wise {num} summary madu', { column: '$num', label: '$text' }], ['hi-latn', '{text} wise {num} ka summary banao', { column: '$num', label: '$text' }],
+  ],
+  rank_column: [['en', 'rank by {num}', { column: '$num' }], ['en', 'give a rank for each record using {num}', { column: '$num' }], ['kn-latn', '{num} ge rank kodu', { column: '$num' }], ['hi-latn', '{num} ke hisaab se rank do', { column: '$num' }]],
   apply_gst: [
     ['kn', 'ಎಲ್ಲಾ ಉತ್ಪನ್ನಗಳಿಗೆ ಜಿಎಸ್‌ಟಿ ಹಾಕು', { rate: 18 }], ['hi', '{rate}% जीएसटी जोड़ो', { rate: '$rate#' }],
     ['en', 'add {rate}% gst', { rate: '$rate#' }], ['en', 'apply gst at {rate} percent on {num}', { rate: '$rate#', column: '$num' }], ['en', 'calculate gst for all products', { rate: 18 }],

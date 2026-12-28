@@ -9,11 +9,11 @@ import { diagnose } from '@/engines/doctor'
 import { computeSheet } from '@/engines/formula'
 import { ERROR_HELP, FUNCTION_INFO } from '@/engines/functionInfo'
 import type { Workbook } from '@/types'
-import { SCREENS, actionById } from './actions'
+import { CHANGES_WORKBOOK, SCREENS, actionById } from './actions'
 import type { Plan } from './intent'
-import { searchKnowledge } from './knowledge'
+import { excerpt, searchKnowledge } from './knowledge'
 import { say } from './lexicon'
-import { CHANGES_WORKBOOK, newWorkbookFor, PlanError, transform, type Preview } from './transforms'
+import { newWorkbookFor, PlanError, transform, type Preview } from './transforms'
 import { lastAiChange, recordAiChange, forgetAiChange } from './memory'
 
 export interface Outcome {
@@ -132,6 +132,8 @@ export function prepare(plan: Plan, ctx: RunContext): Prepared {
       return done({ message: `${/^[A-Z.0-9]+\(/.test(f.syntax) ? f.syntax : `${f.name}(${f.syntax})`}\n${f.description}${extra ? `\n\n${extra.body}` : ''}` })
     }
     case 'explain_feature': {
+      const taught = p.entry ? plan.knowledge.find((k) => k.id === p.entry) : undefined
+      if (taught) return done({ message: `${taught.title}\n${excerpt(taught.body, plan.normalised)}` })
       const hits = searchKnowledge(String(p.topic ?? plan.normalised), 2)
       if (!hits.length) throw new PlanError(say('unknown', plan.lang))
       return done({ message: hits.map((h) => `${h.title}\n${h.body}`).join('\n\n') })

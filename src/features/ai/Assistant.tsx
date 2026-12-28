@@ -1,18 +1,17 @@
-import { Bot, Brain, Check, FilePlus2, MessageSquareText, Mic, Send, Sigma, Sparkles, Table2, X } from 'lucide-react'
+import { Bot, Brain, Check, FilePlus2, MessageSquareText, Mic, Send, Sigma, Sparkles, X } from 'lucide-react'
 import { AdaptiveTabs } from '@/components/shared/AdaptiveTabs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/shared/Select'
 import { db } from '@/database/db'
-import { createWorkbook, newSheet, logActivity } from '@/database/repo'
+import { logActivity } from '@/database/repo'
 import { parseEntry } from '@/engines/command'
-import { sheetContext, answer, sheetFromDescription, type Answer } from '@/engines/assistant'
+import { sheetContext, answer, type Answer } from '@/engines/assistant'
 import { insightsFor } from '@/engines/insights'
-import { formatValue } from '@/engines/formula'
+import { isRowNumber } from '@/engines/formula'
 import { blankRow } from '@/store/editor'
-import { FIELD_TYPES } from '@/features/excel/ColumnEditor'
 import { FormulaBuilder } from '@/features/excel/FormulaBuilder'
 import { startDictation, dictationSupported } from '@/features/voice/dictation'
 import { PageHeader, Pill } from '@/components/shared/ui'
@@ -21,11 +20,16 @@ import type { CellValue, Column, Row } from '@/types'
 import { cn } from '@/utils/id'
 import { useUI } from '@/store/ui'
 import { Command } from './Command'
+import { SheetMaker } from './SheetMaker'
 
-type Tab = 'do' | 'enter' | 'ask' | 'create' | 'formula'
+const TABS = ['do', 'enter', 'ask', 'create', 'formula'] as const
+type Tab = (typeof TABS)[number]
 
 export default function Assistant() {
-  const [tab, setTab] = useState<Tab>('do')
+  const [query, setQuery] = useSearchParams()
+  const tab = TABS.find((t) => t === query.get('tab')) ?? 'do'
+  // The tab is in the address, so Home, the guide and the Back button can open a certain one.
+  const setTab = (t: Tab) => setQuery(t === 'do' ? {} : { tab: t }, { replace: true })
   const workbooks = useLiveQuery(() => db.workbooks.filter((w) => !w.deletedAt).reverse().sortBy('updatedAt'), [], [])
   const lastId = useUI((s) => s.lastWorkbookId)
   const [target, setTarget] = useState<string | null>(null)
@@ -59,7 +63,7 @@ export default function Assistant() {
         </div>
         {tab !== 'create' && sheetOptions.length > 0 && <GlassSelect label="Workbook" className="w-full lg:w-80" value={target} onValueChange={setTarget} options={sheetOptions} />}
       </div>
-      {tab === 'do' ? <Command wb={wb} sheetId={sheet?.id} workbooks={workbooks} /> : tab === 'create' ? <CreateSheet /> : !sheet || !wb ? (
+      {tab === 'do' ? <Command wb={wb} sheetId={sheet?.id} workbooks={workbooks} /> : tab === 'create' ? <SheetMaker /> : !sheet || !wb ? (
         <div className="panel p-6 text-muted">Create or import a workbook first. Then the assistant can add to it and answer questions about it.</div>
       ) : tab === 'enter' ? <EnterRecords key={sheet.id} wbId={wb.id} sheetId={sheet.id} sheetColumns={sheet.columns} sheetName={sheet.name} /> : tab === 'ask' ? <Ask key={sheet.id} sheet={sheet} wb={wb} /> : (
         <div className="panel max-w-xl p-5">
@@ -173,7 +177,7 @@ function Ask({ sheet, wb }: { sheet: import('@/types').Sheet; wb: import('@/type
   const [q, setQ] = useState('')
   const [log, setLog] = useState<{ q: string; a: Answer }[]>([])
   const insights = useMemo(() => insightsFor(sheet, wb), [sheet, wb])
-  const num = sheet.columns.find((c) => c.type === 'currency' || c.type === 'formula' || c.type === 'number')
+  const num = sheet.columns.find((c) => c.type === 'currency' || (c.type === 'formula' && !isRowNumber(c)) || c.type === 'number')
   const cat = sheet.columns.find((c) => c.type === 'select')
   const examples = [num && `total ${num.name}`, num && cat && `average ${num.name} by ${cat.name}`, cat && `how many where ${cat.name} is ${cat.options?.[0] ?? ''}`, 'what is missing'].filter(Boolean) as string[]
   const ask = (text: string) => { if (!text.trim()) return; setLog((l) => [{ q: text, a: answer(text, sheet, wb) }, ...l]); setQ('') }
@@ -221,49 +225,6 @@ function Ask({ sheet, wb }: { sheet: import('@/types').Sheet; wb: import('@/type
           </div>
         ))}
       </aside>
-    </div>
-  )
-}
-
-function CreateSheet() {
-  const nav = useNavigate()
-  const [text, setText] = useState('')
-  const [draft, setDraft] = useState<ReturnType<typeof sheetFromDescription> | null>(null)
-  const create = async () => {
-    if (!draft) return
-    const wb = await createWorkbook(draft.name, [newSheet(draft.name.slice(0, 30), draft.columns)], { templateId: draft.template, emoji: '✨' })
-    await logActivity('Created from description', draft.name, wb.id)
-    nav(`/app/w/${wb.id}`)
-  }
-  return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <div className="panel p-5">
-        <label className="text-[14px] font-medium" htmlFor="desc">Describe the sheet you need</label>
-        <textarea id="desc" rows={4} className="field mt-2 !h-auto py-3 text-[15px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Track bakery orders with date, customer, phone, item, quantity, price, payment mode and status" />
-        <div className="mt-3 flex justify-end">
-          <GlassButton size="md" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" icon={<Table2 />} disabled={!text.trim()} onClick={() => setDraft(sheetFromDescription(text))}>Design it</GlassButton>
-        </div>
-      </div>
-      {draft && (
-        <div className="panel rise-in p-5">
-          <input className="font-display w-full bg-transparent text-[20px] font-bold outline-none" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} aria-label="Workbook name" />
-          {draft.template && <p className="mt-1 text-[13px] text-accent">Matched the “{draft.name}” template.</p>}
-          <ul className="mt-4 divide-y divide-line">
-            {draft.columns.map((c, i) => (
-              <li key={c.id} className="flex items-center gap-2 py-2">
-                <input className="field !h-9 flex-1" value={c.name} onChange={(e) => setDraft({ ...draft, columns: draft.columns.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} aria-label="Column name" />
-                <select className="field !h-9 !w-36" value={c.type} onChange={(e) => setDraft({ ...draft, columns: draft.columns.map((x, k) => (k === i ? { ...x, type: e.target.value as Column['type'] } : x)) })} aria-label="Column type">
-                  {FIELD_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-                <button className="btn-plain !h-9 !px-2" aria-label="Remove column" onClick={() => setDraft({ ...draft, columns: draft.columns.filter((_, k) => k !== i) })}><X className="size-4" /></button>
-              </li>
-            ))}
-          </ul>
-          {draft.columns.some((c) => c.type === 'formula') && <p className="mt-2 text-[13px] text-muted">Calculated: {draft.columns.filter((c) => c.type === 'formula').map((c) => `${c.name} ${c.formula}`).join(', ')}</p>}
-          <div className="mt-4 flex justify-end"><GlassButton size="md" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" icon={<Check />} onClick={create}>Create workbook</GlassButton></div>
-          <p className="mt-2 text-[12px] text-faint">{formatValue(draft.columns.length)} columns · you can change everything later.</p>
-        </div>
-      )}
     </div>
   )
 }

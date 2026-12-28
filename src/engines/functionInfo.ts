@@ -187,6 +187,8 @@ LOOKUP|value, lookup_range, [result_range]|Finds the last value not above the on
 MATCH|value, range, [type]|Position of a value in a list. Type 0 is an exact match (wildcards allowed); the default 1 assumes an ascending list and finds the closest smaller value; -1 assumes a descending list.
 XMATCH|value, range|Position of a value in a list.
 INDEX|range, row, [column]|The value at a row and column of a range.
+ROW|[reference]|The row number. =ROW()-1 numbers records 1, 2, 3 and renumbers them when rows move.
+COLUMN|reference|The column number of a cell, with A as 1.
 ROWS|range|Number of rows.
 COLUMNS|range|Number of columns.
 TRANSPOSE|range|Turns rows into columns (spills).`,

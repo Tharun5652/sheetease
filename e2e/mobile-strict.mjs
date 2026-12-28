@@ -29,7 +29,7 @@ const wb = sp.url().match(/\/w\/([^/?]+)/)[1]
 const state = await setup.storageState({ indexedDB: true })
 await setup.close()
 
-const ROUTES = ['/app', '/app/files', `/app/w/${wb}`, `/app/w/${wb}/form`, '/app/forms', '/app/templates', '/app/inbox', '/app/assistant', '/app/capture', '/app/automations', '/app/doctor', '/app/analytics', '/app/devices', '/app/history', '/app/backups', '/app/settings', '/app/help', '/app/account', '/app/community', '/app/feedback', '/app/beta', '/app/guardian', '/app/more', '/app/translator', '/app/trash']
+const ROUTES = ['/app', '/app/files', `/app/w/${wb}`, `/app/w/${wb}/form`, '/app/forms', '/app/templates', '/app/inbox', '/app/assistant', '/app/assistant?tab=create', '/app/assistant?tab=create&ask=damage%20report%20with%20serial%20number%2C%20product%2C%20photo%2C%20quantity%2C%20price', '/app/pdf', '/app/capture', '/app/automations', '/app/doctor', '/app/analytics', '/app/devices', '/app/history', '/app/backups', '/app/settings', '/app/help', '/app/account', '/app/community', '/app/feedback', '/app/beta', '/app/guardian', '/app/more', '/app/translator', '/app/trash']
 const ADMIN_TABS = ['Overview', 'Users', 'Features', 'News', 'Bugs & feedback', 'Beta notes', 'Templates', 'Ideas', 'Audit log', 'Resources', 'Platform health']
 const AI_TABS = ['Overview', 'Playground', 'Knowledge', 'Datasets', 'Training', 'Evaluation', 'Import', 'Versions', 'Safety']
 
@@ -111,6 +111,7 @@ for (const w of WIDTHS) {
     try { await p.getByRole('radiogroup', { name: 'Admin sections' }).getByRole('radio', { name: t, exact: true }).click(); await check(p, w, 'admin ' + t) } catch (e) { problems.push({ w, at: 'admin ' + t, error: String(e.message).split('\n')[0] }); console.log('ERROR', w, t, String(e.message).split('\n')[0]) }
   }
   try { await p.getByRole('radiogroup', { name: 'Admin sections' }).getByRole('radio', { name: 'AI Control Centre' }).click() } catch (e) { problems.push({ w, at: 'ai', error: String(e.message).split('\n')[0] }); if (SHOTS) await p.screenshot({ path: `${SHOTS}/${w}_ERROR_admin.png` }); await ctx.close(); continue }
+  try { await p.getByTestId('ai-teach').waitFor(); await check(p, w, 'ai Teach'); await p.getByRole('radio', { name: 'All AI tools' }).click() } catch (e) { problems.push({ w, at: 'ai Teach', error: String(e.message).split('\n')[0] }) }
   for (const t of AI_TABS) {
     try { await p.getByRole('radiogroup', { name: 'AI Control Centre' }).getByRole('radio', { name: t, exact: true }).click(); await check(p, w, 'ai ' + t) } catch (e) { problems.push({ w, at: 'ai ' + t, error: String(e.message).split('\n')[0] }); console.log('ERROR', w, t, String(e.message).split('\n')[0]) }
   }

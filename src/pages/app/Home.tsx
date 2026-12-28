@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowRight, Bot, CalendarClock, Camera, CheckCircle2, Cl
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { GlassCard } from '@/components/liquid-glass'
 import { db } from '@/database/db'
 import { TEMPLATES } from '@/engines/templates'
@@ -67,7 +67,8 @@ export default function Home() {
               Continue “{lastOpen.name}” <ArrowRight className="size-4" />
             </Link>
           )}
-          <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <MakeBox />
+          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
             {actions.map((a, i) => (
               <GlassCard key={a.label} className="rise-in" style={{ animationDelay: `${80 + i * 50}ms` }}>
                 <button onClick={a.onClick} className="press flex w-full flex-col items-start gap-3 p-4 text-left text-[#FFF0DC] md:p-5">
@@ -186,5 +187,21 @@ function Suggestion({ icon, text, to }: { icon: React.ReactNode; text: string; t
       <span className="mt-0.5 text-accent [&_svg]:size-[18px]">{icon}</span>
       <span className="text-muted">{text}</span>
     </Link>
+  )
+}
+
+/** Say what you need straight from Home: opens the sheet maker with the design already made. */
+function MakeBox() {
+  const nav = useNavigate()
+  const [text, setText] = useState('')
+  const go = (t: string) => nav(`/app/assistant?tab=create${t.trim() ? `&ask=${encodeURIComponent(t.trim())}` : ''}`)
+  return (
+    <form className="mt-5 max-w-2xl" onSubmit={(e) => { e.preventDefault(); go(text) }}>
+      <label className="mb-1.5 block text-[14px] font-medium" htmlFor="make">Tell the AI what sheet you need</label>
+      <div className="flex items-center gap-2 rounded-2xl bg-[#FFF0DC] p-1.5 pl-4 text-[#28090C] focus-within:ring-2 focus-within:ring-[#D4B58C]">
+        <input id="make" data-testid="home-make" className="h-11 min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-[#28090C]/60" value={text} onChange={(e) => setText(e.target.value)} placeholder="Damage report with product, photo" enterKeyHint="go" autoComplete="off" />
+        <button type="submit" className="press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#790B13] px-4 text-[15px] font-semibold text-[#FFF0DC]"><Sparkles className="size-4" /> Make it</button>
+      </div>
+    </form>
   )
 }

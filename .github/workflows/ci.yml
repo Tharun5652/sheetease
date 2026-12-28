@@ -39,5 +39,6 @@ jobs:
           NO_API=1 npm run test:e2e || NO_API=1 npm run test:e2e
           BASE_URL=http://localhost:4173 npm run test:e2e:ribbon || BASE_URL=http://localhost:4173 npm run test:e2e:ribbon
           BASE_URL=http://localhost:4173 npm run test:e2e:ai || BASE_URL=http://localhost:4173 npm run test:e2e:ai
+          NO_API=1 BASE_URL=http://localhost:4173 npm run test:e2e:guided || NO_API=1 BASE_URL=http://localhost:4173 npm run test:e2e:guided
       - name: AI evaluation (dataset and frozen challenge set)
         run: npm run ai:eval

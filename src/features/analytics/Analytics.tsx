@@ -9,7 +9,7 @@ import { GlassSelect } from '@/components/shared/Select'
 import { db } from '@/database/db'
 import { localDay } from '@/database/repo'
 import { analyse, forChart, PERIODS, periodRange, type Bucket, type Measure, type Period } from '@/engines/analytics'
-import { formatValue } from '@/engines/formula'
+import { formatValue, isRowNumber } from '@/engines/formula'
 import { insightsFor } from '@/engines/insights'
 import { Empty, PageHeader, Stat } from '@/components/shared/ui'
 import { resolvedTheme, useUI } from '@/store/ui'
@@ -25,7 +25,7 @@ export default function Analytics() {
   const wb = workbooks.find((w) => w.id === wid)
   const [sid, setSid] = useState<string | null>(null)
   const sheet = wb?.sheets.find((s) => s.id === sid) ?? wb?.sheets[0]
-  const nums = sheet?.columns.filter((c) => c.type === 'number' || c.type === 'currency' || c.type === 'formula') ?? []
+  const nums = sheet?.columns.filter((c) => c.type === 'number' || c.type === 'currency' || (c.type === 'formula' && !isRowNumber(c))) ?? []
   const groups = sheet?.columns.filter((c) => ['select', 'text', 'date', 'checkbox', 'barcode'].includes(c.type)) ?? []
   const [measure, setMeasure] = useState<string | null>(null)
   const [group, setGroup] = useState<string | null>(null)

@@ -770,6 +770,9 @@ Object.assign(FUNCTIONS, {
   YEARFRAC: (a, ev) => { const s = toDate(ev(a[0])), e = toDate(ev(a[1])); const basis = numOpt(a, ev, 2, 0); const days = Math.abs(serial(e) - serial(s)); if (basis === 1) return days / 365.25; if (basis === 2) return days / 360; if (basis === 3) return days / 365; const [x, y] = s <= e ? [s, e] : [e, s]; let d1 = x.getUTCDate(), d2 = y.getUTCDate(); if (d1 === 31) d1 = 30; if (d2 === 31 && d1 === 30) d2 = 30; return ((y.getUTCFullYear() - x.getUTCFullYear()) * 360 + (y.getUTCMonth() - x.getUTCMonth()) * 30 + (d2 - d1)) / 360 },
   DAYS360: (a, ev) => { const s = toDate(ev(a[0])), e = toDate(ev(a[1])); let d1 = s.getUTCDate(), d2 = e.getUTCDate(); if (d1 === 31) d1 = 30; if (d2 === 31 && d1 === 30) d2 = 30; return (e.getUTCFullYear() - s.getUTCFullYear()) * 360 + (e.getUTCMonth() - s.getUTCMonth()) * 30 + (d2 - d1) },
   // Lookup and reference
+  // Listed so they count as supported; evaluate() answers them because they need the cell's position.
+  ROW: () => { throw new Error(ERR.value) },
+  COLUMN: () => { throw new Error(ERR.value) },
   ROWS: (a, ev) => toMatrix(a[0], ev).length,
   COLUMNS: (a, ev) => toMatrix(a[0], ev)[0]?.length ?? 0,
   LOOKUP: (a, ev) => {
@@ -931,6 +934,15 @@ export function evaluate(node: Node, ctx: EvalContext): FValue {
       case 'neg': return D(toNumber(ev(n.a))).neg().toNumber()
       case 'pct': return D(toNumber(ev(n.a))).div(100).toNumber()
       case 'call': {
+        // ROW and COLUMN are about where a cell is, not what it holds, so they are answered here.
+        if (n.name === 'ROW' || n.name === 'COLUMN') {
+          const a = n.args[0]
+          if (!a) { if (n.name === 'ROW') return ctx.currentRow; throw new Error(ERR.value) }
+          if (a.k === 'ref') return n.name === 'ROW' ? a.row : a.col + 1
+          if (a.k === 'range') return n.name === 'ROW' ? a.r1 : a.c1 + 1
+          if (a.k === 'colref') { const at = ctx.columnIndex(a.name); if (at < 0) throw new Error(ERR.ref); return n.name === 'ROW' ? ctx.currentRow : at + 1 }
+          throw new Error(ERR.value)
+        }
         const f = FUNCTIONS[n.name]
         if (!f) throw new Error(ERR.name)
         return f(n.args, ev)
@@ -1030,6 +1042,9 @@ interface Engine { cell(c: number, r: number): FValue; ctx(r: number): EvalConte
  * Calculate one sheet. Pass the workbook to allow 'Other sheet'!A1 references and named ranges;
  * without it those give #REF! / #NAME?. Circular references across sheets give #CIRC!.
  */
+/** A column that only numbers the rows (S. No). It is never a quantity to add up or chart. */
+export const isRowNumber = (c: Pick<Column, 'type' | 'formula'>) => c.type === 'formula' && /^=\s*ROW\(\)\s*-\s*1\s*$/i.test(c.formula ?? '')
+
 export function computeSheet(sheet: Sheet, wb?: Workbook): Computed {
   const engines = new Map<string, Engine>()
   const visiting = new Set<string>()

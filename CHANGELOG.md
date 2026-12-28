@@ -1,6 +1,13 @@
 # Changelog
 
 ## 5.0.0 (in progress)
+- **Fixed: menus with invisible options.** When a browser gives no WebGL2, drop-down options were dark text on a dark panel. Menus now use the theme's own colours, and a test measures the contrast of open menus in light and dark.
+- **Make a sheet by describing it**, in three steps (say it, check it, use it), from Home or the assistant. It keeps the columns you name, numbers rows by itself, and changes the design when asked ("add price after product", "remove photo", "status choices are new, sent, done").
+- **PDF tools**: join, choose, move, turn and remove pages, make a PDF from photos, add page numbers, and take a table from a PDF into a sheet. Files stay on the device.
+- **Teach the AI** (Super Admin): give it a web page, GitHub project, YouTube transcript, file or your own answer, check it, try a question, and make it live.
+- **The assistant** answers about 60 more Excel questions, makes a summary by any column, ranks records, and explains instead of changing the sheet when asked how something works.
+- **How GST works**: an explainer with your own numbers on the bill screen.
+- The usage-statistics question now appears only on Home, where it does not cover buttons.
 - **Bills and GST invoices.** Tick records and choose *Make a bill*: CGST and SGST or IGST, a running bill number, amount in words, a UPI QR code for the amount due, and a PDF to download or share. GST is added only with a valid GSTIN.
 - **Spreadsheet tools on phones.** Grid view has a formula bar, undo and redo, range selection, bold, colours, ₹, %, sum, insert and delete rows, copy and paste. *All tools* opens the full ribbon.
 - **Add records from a file** to a sheet that already exists, with column matching and duplicates left out.

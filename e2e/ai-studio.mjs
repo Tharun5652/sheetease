@@ -33,6 +33,8 @@ for (const [name, viewport] of [['desktop', { width: 1366, height: 860 }], ['pho
 
   await step(`${name}: AI Control Centre opens with real counts`, async () => {
     await p.getByRole('radio', { name: 'AI Control Centre' }).click()
+    await p.getByTestId('ai-teach').waitFor()
+    await p.getByRole('radio', { name: 'All AI tools' }).click()
     await p.getByTestId('ai-studio').waitFor()
     await p.getByText('Knowledge entries').first().waitFor()
   })
@@ -112,6 +114,7 @@ if (!process.env.D1_REMOTE) await step('sensitive action asks for the password a
   p.on('pageerror', (e) => problems.push(`reauth: ${e.message}`))
   await p.goto(BASE + '/app/admin', { waitUntil: 'networkidle' })
   await p.getByRole('radio', { name: 'AI Control Centre' }).click()
+  await p.getByRole('radio', { name: 'All AI tools' }).click()
   await p.getByRole('radio', { name: 'Versions' }).click()
   await p.getByTestId('ai-kill').click()
   const slider = p.getByRole('slider')

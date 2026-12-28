@@ -1,6 +1,6 @@
 // Smart insights: on-device statistics that describe a sheet in plain sentences.
 import type { Sheet, Workbook } from '@/types'
-import { computeSheet, formatValue } from './formula'
+import { computeSheet, formatValue, isRowNumber } from './formula'
 
 export interface Insight {
   title: string
@@ -15,7 +15,7 @@ export function insightsFor(sheet: Sheet, wb?: Workbook): Insight[] {
   out.push({ title: `${sheet.rows.length.toLocaleString('en-IN')} records`, detail: `in ${sheet.columns.length} columns.`, tone: 'info' })
   sheet.columns.forEach((c, ci) => {
     const nums = values.map((r) => r[ci]).filter((v): v is number => typeof v === 'number')
-    if (nums.length >= 3 && (c.type === 'number' || c.type === 'currency' || c.type === 'formula')) {
+    if (nums.length >= 3 && (c.type === 'number' || c.type === 'currency' || (c.type === 'formula' && !isRowNumber(c)))) {
       const mean = nums.reduce((a, b) => a + b, 0) / nums.length
       const sd = Math.sqrt(nums.reduce((a, b) => a + (b - mean) ** 2, 0) / nums.length)
       if (totals[ci] !== null) out.push({ title: `${c.name}: ${formatValue(totals[ci], c)} in total`, detail: `Average ${formatValue(Math.round(mean * 100) / 100, c)} per record; highest ${formatValue(Math.max(...nums), c)}.`, tone: 'info' })

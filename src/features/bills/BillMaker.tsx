@@ -11,6 +11,7 @@ import { billProblems, billRows, billTotals, draftFromRows, EMPTY_PROFILE, numbe
 import { canShareFiles, deliver } from '@/services/files'
 import { track } from '@/services/telemetry'
 import { useEditor } from '@/store/editor'
+import { GstGuide } from './GstGuide'
 
 const KEY = 'business-profile'
 const rs = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -134,6 +135,7 @@ export default function BillMaker() {
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
+          <GstGuide />
           <Card title="Your business" action={<button className="btn-plain border border-line" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Done' : 'Edit'}</button>}>
             {!open ? (
               <p className="text-[14px] text-muted"><b className="text-fg">{profile.name || 'Not filled in yet'}</b>{profile.gstin && ` · GSTIN ${profile.gstin}`}{profile.upi && ` · ${profile.upi}`}</p>

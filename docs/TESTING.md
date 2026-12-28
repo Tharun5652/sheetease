@@ -1,5 +1,19 @@
 # Testing results
 
+## 5.0, menus, sheet maker, PDF tools and teaching (28 December 2026)
+
+| Check | Result |
+|---|---|
+| TypeScript, lint, production build | Pass (lint: style warnings only) |
+| Unit tests | 206 / 206, with `designer`, `knowledge`, `pdf` and `teach` new |
+| API end to end | 130 / 130 |
+| `e2e/guided.mjs` (new) | Sheet maker on phone and desktop, PDF tools, GST explainer, teaching, and the contrast of every open menu without WebGL in light and dark |
+| Other browser suites | business, smoke, ribbon, tabs, ai, ai-studio, beta, phase2, admin |
+| Mobile layout, every screen | 320, 390 and 768 px, 0 problems |
+| AI evaluation | 99.4% on the dataset, 100% unsafe refused; frozen challenge set unchanged at 68.3% |
+
+Chromium only, with WebGL switched off to reproduce the invisible menu options. Not tested on a real iPhone or in Safari. YouTube was not called in the tests.
+
 ## 5.0, errors and small-business features (28 December 2026)
 
 | Check | Result |

@@ -377,7 +377,8 @@ export default function AppLayout() {
       <MobileNav onCreate={() => setCreate((v) => !v)} createOpen={create} />
       <MobileSearch open={search} onClose={() => setSearch(false)} />
       <CreateSheet open={create} onClose={() => setCreate(false)} />
-      {askConsent && <ConsentCard onDone={async (ok) => { setAskConsent(false); await setConsent(ok) }} />}
+      {/* Only on Home: anywhere else it would cover the buttons of what the person is doing. */}
+      {askConsent && /^\/app\/?$/.test(loc.pathname) && <ConsentCard onDone={async (ok) => { setAskConsent(false); await setConsent(ok) }} />}
       <PublishTemplateHost />
       <SyncDialogHost />
     </div>

@@ -22,8 +22,11 @@ SheetEase is honest about what it does not do yet. These are also listed in the 
 - **Photo matching** without the AI model compares shape, layout and colour: it finds the same item or document photographed again, not “a similar-looking different product”.
 
 ## Ask SheetEase (4.0)
-- It is a rules-and-search engine running on the device, not a large language model. It handles the 31 actions listed in `docs/AI.md` and answers help questions from a built-in knowledge base of 322 entries. Anything else gets a clarifying question or a polite refusal.
+- It is a rules-and-search engine running on the device, not a large language model. It handles the 33 actions listed in `docs/AI.md` and answers help questions from a built-in knowledge base of 396 entries. Anything else gets a clarifying question or a polite refusal.
 - Honest accuracy on 41 unseen, hand-written requests (the frozen challenge set): 68% chose the right action, 67% also got the details right, 80% of the requests that should be refused were refused. Expect it to misunderstand roughly one request in three that is phrased unusually. Every change is previewed and can be cancelled or undone.
+- The sheet maker follows rules and a dictionary of common columns. A column it does not know becomes a text column with the name you typed.
+- PDF tools: files with a password can't be opened, at most 300 pages at once. PDF to Excel needs real text; a scan goes to Smart Capture. Tables with merged or wrapped cells may need tidying.
+- YouTube videos can't be read directly: the admin pastes the transcript. Web pages are read one at a time.
 - No model weights were trained. The optional on-device language models are not used by Ask SheetEase.
 - Kannada and Hindi in their own scripts work for common requests; rarer words fall back to a question.
 - Most screens outside navigation, home and Ask SheetEase are still English.

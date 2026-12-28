@@ -108,3 +108,16 @@ Select cells by dragging, Shift+click, clicking a row number or column letter, o
 - **Add records from a file.** Editor menu (the arrow at the top) → **Add records from a file**. Check which column goes where, then add. Undo takes them out again.
 - **Alerts on Home.** Items at or under their reorder level, and dates such as *Due date*, *Deliver by*, *Follow-up on* and *Expiry*, appear under *Needs your attention*. Settled, paid or delivered records are left out.
 - **Analytics by period.** Choose a period, and group dates by day, week, month or year.
+
+## 5.0: say it, and the AI builds it
+- **Make a sheet.** On Home, type what you need in *Tell the AI what sheet you need*, for example "damage report with serial number, product, photo". Check the preview. To change it, type "add price after product", "remove photo", "rename product to toy name" or "status choices are new, sent, done", or tap a suggestion. Then press **Create this sheet**. Nothing is saved before that.
+- **Ask how to do something.** In the assistant, ask "how do I keep zeros in a phone number" or "how does GST work". Asking how never changes your sheet.
+- **Summaries and ranks.** With a sheet open, say "summary of amount by customer" or "rank by marks".
+- **PDF tools** (in the menu): join PDFs, choose, move, turn or remove pages, make a PDF from photos, and turn a PDF table into a sheet.
+- **GST explained.** On the bill screen, open *How does GST work?* and try your own numbers.
+
+## 5.0: teach the AI (Super Admin)
+Open **Super Admin → AI Control Centre → Teach the AI**.
+1. **Give it** a link, a file, or a question and its answer. For YouTube, open the video, tap *Show transcript*, copy the text and paste it.
+2. **Check it**, and try a question.
+3. Press **Teach the AI**. Everyone gets it the next time they open the assistant. To undo, use *All AI tools → Versions*.

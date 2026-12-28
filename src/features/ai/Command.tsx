@@ -1,8 +1,8 @@
 // "Ask SheetEase": say what you want in English, Kannada, Hindi or a mix. The assistant shows what
 // it understood and exactly what will change, and nothing happens until Apply. Runs on this device.
-import { Brain, Check, Download, Mic, Send, Trash2, Undo2, X } from 'lucide-react'
+import { Brain, Check, Download, Mic, PencilLine, Send, Trash2, Undo2, X } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { GlassButton } from '@/components/liquid-glass'
 import { confirm } from '@/components/shared/Confirm'
 import { notify, errorMessage } from '@/components/shared/notify'
@@ -21,7 +21,7 @@ import { cn } from '@/utils/id'
 interface Turn { id: number; text: string; plan: Plan; steps?: number; preview?: Preview; outcome?: Outcome; error?: string; state: 'pending' | 'applied' | 'answered' | 'cancelled' | 'asked' | 'failed'; run?: () => Promise<Outcome> }
 
 const COMPACT_EXAMPLES = ['Total calculate madu', 'Add 18% GST to Rate', 'Sort by amount, largest first, then total it']
-const EXAMPLES = ['Yella products ge GST haki', 'Total calculate madu', 'Mujhe monthly sales report chahiye', 'Sort by amount, largest first', 'Formula error yake bartide?', 'Nan assignment ge margin set madu', 'ಒಟ್ಟು ಲೆಕ್ಕ ಮಾಡು', 'Undo']
+const EXAMPLES = ['Create an Excel for the damage report with serial number, product, photo', 'How do I use VLOOKUP?', 'Yella products ge GST haki', 'Total calculate madu', 'Mujhe monthly sales report chahiye', 'Sort by amount, largest first', 'Formula error yake bartide?', 'Nan assignment ge margin set madu', 'ಒಟ್ಟು ಲೆಕ್ಕ ಮಾಡು', 'Undo']
 
 export function Command({ wb, sheetId, workbooks, compact = false }: { wb?: Workbook; sheetId?: string; workbooks: Workbook[]; compact?: boolean }) {
   const nav = useNavigate()
@@ -168,6 +168,7 @@ function TurnCard({ t, busy, onApply, onCancel, onUndo }: { t: Turn; busy: boole
           {t.state === 'pending' && (
             <div className="mt-3 flex flex-wrap gap-2">
               <GlassButton size="md" material="tinted" className="bg-[#790B13] text-[#FFF0DC]" icon={<Check />} disabled={busy} onClick={onApply} data-testid="ai-apply">{say('apply', p.lang)}</GlassButton>
+              {p.action?.id === 'create_workbook' && !t.steps && <Link className="btn-plain border border-line" to={`/app/assistant?tab=create&ask=${encodeURIComponent(t.text)}`}><PencilLine className="size-4" /> Change it first</Link>}
               <button type="button" className="btn-plain border border-line" onClick={onCancel}><X className="size-4" /> {say('cancel', p.lang)}</button>
             </div>
           )}
@@ -181,7 +182,10 @@ function TurnCard({ t, busy, onApply, onCancel, onUndo }: { t: Turn; busy: boole
         </div>
       )}
       {t.state === 'cancelled' && <p className="mt-2 text-[13px] text-muted">Cancelled. Nothing changed.</p>}
-      {p.action && p.because.length > 0 && t.state !== 'cancelled' && <p className="mt-2 text-[12px] text-faint">Why: {p.because.join('; ')}{p.knowledge[0] ? ` · Related help: ${p.knowledge[0].title}` : ''}</p>}
+      {p.action && p.because.length > 0 && t.state !== 'cancelled' && <p className="mt-2 text-[12px] text-faint">Why: {p.because.join('; ')}</p>}
+      {p.action && p.knowledge[0] && !['explain_feature', 'formula_help', 'explain_error'].includes(p.action.id) && t.state !== 'cancelled' && (
+        <details className="mt-1 text-[13px] text-muted"><summary className="cursor-pointer py-1">Learn: {p.knowledge[0].title}</summary><p className="pb-1 whitespace-pre-wrap">{p.knowledge[0].body}</p></details>
+      )}
     </div>
   )
 }

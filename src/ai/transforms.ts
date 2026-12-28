@@ -7,7 +7,9 @@ import { computeSheet, formatValue, isError } from '@/engines/formula'
 import { applyStyle, deleteColumnsKeepingRefs, deleteRowsKeepingRefs, insertRows, newCondRule } from '@/engines/sheetformat'
 import { TEMPLATES } from '@/engines/templates'
 import { sheetFromDescription } from '@/engines/assistant'
-import { uid } from '@/utils/id'
+import { designSheet, templateFor } from '@/engines/designer'
+import { buildPivot, type PivotSpec } from '@/engines/pivot'
+import { colLetter, uid } from '@/utils/id'
 import type { Plan } from './intent'
 
 export interface Preview {
@@ -76,14 +78,22 @@ function assignment(): Sheet[] {
 }
 export function newWorkbookFor(plan: Plan, now = new Date()): { name: string; sheets: Sheet[]; templateId?: string; preview: Preview } {
   const kind = String(plan.params.kind ?? 'custom')
+  // Columns the person named are what they get, even when a ready template has the same subject.
+  const designed = plan.params.description ? designSheet(String(plan.params.description)) : undefined
   const month = now.toLocaleString('en-IN', { month: 'long', year: 'numeric' })
   let name: string, sheets: Sheet[], templateId: string | undefined
-  if (kind === 'gst-invoice') { name = 'GST invoice'; sheets = gstInvoice() }
+  if (designed && designed.asked >= 2 && kind !== 'gst-invoice' && kind !== 'assignment') {
+    name = designed.name; sheets = [newSheet(designed.name.slice(0, 30), designed.columns, Array.from({ length: Math.max(1, designed.rows) }, () => newRow({})))]
+  } else if (kind === 'gst-invoice') { name = 'GST invoice'; sheets = gstInvoice() }
   else if (kind === 'assignment') { name = 'Assignment'; sheets = assignment() }
   else if (kind !== 'custom' && TEMPLATES.some((t) => t.id === kind)) {
     const t = TEMPLATES.find((x) => x.id === kind)!
     name = plan.params.period === 'monthly' ? `${t.name} – ${month}` : t.name
     sheets = t.build(); templateId = t.id
+  } else if (designed?.columns.length) {
+    const t = TEMPLATES.find((x) => x.id === templateFor(designed))
+    if (t) { name = t.name; sheets = t.build(); templateId = t.id }
+    else { name = designed.name; sheets = [newSheet(designed.name.slice(0, 30), designed.columns, Array.from({ length: Math.max(1, designed.rows) }, () => newRow({})))] }
   } else {
     const d = sheetFromDescription(String(plan.params.columns ? `sheet with ${plan.params.columns}` : plan.params.description ?? 'New sheet'))
     if (d.template) { const t = TEMPLATES.find((x) => x.id === d.template)!; name = t.name; sheets = t.build(); templateId = t.id }
@@ -176,6 +186,28 @@ export function transform(plan: Plan, wb: Workbook, sheetId: string): Change {
       const ns = next.sheets.find((s) => s.id === sheetId)!
       const total = computeSheet(ns, next).totals[ns.columns.findIndex((x) => x.id === c.id)]
       return done(next, `Total of “${c.name}”`, [`Total: ${formatValue(total ?? 0, c)} (calculated by the formula engine over ${sheet.rows.length} records).`, 'The totals row now shows it.'])
+    }
+    case 'summarise': {
+      const by = col(sheet, p.label, 'column to group by')
+      const y = p.column ? col(sheet, p.column) : undefined
+      const agg = (y ? String(p.agg ?? 'sum') : 'count') as PivotSpec['agg']
+      if (y && agg !== 'count' && !numeric(y)) throw new PlanError(`“${y.name}” has no numbers to add up.`)
+      const made = buildPivot(sheet, { rowColId: by.id, valueColId: y?.id, agg }, wb)
+      const taken = new Set(wb.sheets.map((s) => s.name.toLowerCase()))
+      const base = `${by.name} summary`.replace(/[\\/?*[\]:]/g, ' ').slice(0, 28)
+      let name = base
+      for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`
+      return done({ ...wb, sheets: [...wb.sheets, { ...made, name }] }, `Add a summary by ${by.name}`, [`${made.rows.length} ${by.name} value${made.rows.length === 1 ? '' : 's'}, with the ${agg === 'sum' ? 'total' : agg} of ${y?.name ?? 'records'} for each.`, `It is a new sheet called “${name}”. Your records do not change.`], undefined, made.id)
+    }
+    case 'rank_column': {
+      const c = col(sheet, p.column, 'number column')
+      if (!numeric(c)) throw new PlanError(`“${c.name}” has no numbers to rank.`)
+      const letter = colLetter(sheet.columns.indexOf(c))
+      let name = 'Rank'
+      for (let i = 2; sheet.columns.some((x) => x.name.toLowerCase() === name.toLowerCase()); i++) name = `Rank ${i}`
+      const f = `=IF([${c.name}]="","",RANK([${c.name}],${letter}:${letter}))`
+      const next = withSheet(wb, sheetId, (s) => ({ ...s, columns: [...s.columns, newColumn(name, 'formula', { formula: f, total: false })] }))
+      return done(next, `Rank by ${c.name}`, ['1 is the highest. Equal values share a rank.', 'It updates by itself when values change.'])
     }
     case 'add_formula_column': {
       const f = String(p.formula ?? '')
@@ -279,6 +311,3 @@ export function transform(plan: Plan, wb: Workbook, sheetId: string): Change {
   }
   throw new PlanError(`“${a.title}” doesn’t change the workbook.`)
 }
-
-/** Actions that change a workbook (and so need a sheet, a preview and a version first). */
-export const CHANGES_WORKBOOK = new Set(['add_sheet', 'rename_sheet', 'delete_sheet', 'add_column', 'delete_column', 'rename_column', 'add_rows', 'delete_blank_rows', 'sort', 'total_column', 'add_formula_column', 'apply_gst', 'find_duplicates', 'remove_duplicates', 'clean_data', 'highlight_values', 'format_column', 'bold_header', 'freeze_header', 'set_margins', 'set_orientation', 'set_paper', 'create_chart'])
