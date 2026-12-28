@@ -32,7 +32,8 @@ await step('save a record through the form', async () => {
   await p.getByLabel(/^Unit price/).fill('499')
   await p.getByRole('radio', { name: 'Broken' }).click()
   await p.getByRole('button', { name: /Save record/ }).click()
-  await p.waitForTimeout(1500)
+  // "Record saved" is a promise: the next step leaves the page at once and must still find the record.
+  await p.getByText('Record saved', { exact: true }).first().waitFor({ timeout: process.env.CI ? 15000 : 5000 })
 })
 await step('record and formula appear in the sheet', async () => {
   await p.goto(`${BASE}/app/w/${wb}`, { waitUntil: 'networkidle' })

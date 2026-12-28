@@ -98,6 +98,8 @@ export default function FormEntry() {
     }
     const row: Row = { ...blankRow([]), cells: data }
     addRows([row], 'Add record')
+    // Write it to the device before saying it is saved, so closing the page straight after can't lose it.
+    await useEditor.getState().flush()
     if (memoryOn) await rememberValues(sheet.columns, data)
     await db.drafts.delete(draftId)
     setSaved((n) => n + 1)
@@ -109,7 +111,8 @@ export default function FormEntry() {
     setCells(next)
     setStep(0)
     setResetKey((k) => k + 1)
-    notify.success('Record saved', undefined, { label: 'Undo', onAction: undo })
+    // If the write failed, the editor has already said so and keeps trying.
+    if (!useEditor.getState().saveError) notify.success('Record saved', undefined, { label: 'Undo', onAction: undo })
     if (!rapid) setTimeout(() => nav(`/app/w/${wb.id}?sheet=${sheet.id}`), 600)
     else setTimeout(() => first.current?.focus(), 50)
   }
